@@ -229,6 +229,7 @@ function ChatModalInner({
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [modelChange, setModelChange] = useState(null);
   const [failedText, setFailedText] = useState('');
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
@@ -276,6 +277,7 @@ function ChatModalInner({
     setMessages(store?.get(sessionKey) ?? []);
     setInput('');
     setError('');
+    setModelChange(null);
     setLoading(false);
     sendingRef.current = false;
     autoStartGen.current += 1;
@@ -340,7 +342,7 @@ function ChatModalInner({
         apiMessages,
         systemPrompt,
         (partial) => patchStreamingAssistant(partial, true),
-        { signal: controller.signal },
+        { signal: controller.signal, onModelReplaced: setModelChange },
       );
       if (mountedRef.current) {
         setMessages(prev => {
@@ -491,6 +493,12 @@ function ChatModalInner({
               onSave={saveHandler && saveTarget && !msg.streaming ? handleSave : null}
             />
           ))}
+          {modelChange && (
+            <p role="status" className="text-center text-xs text-gray-500">
+              {safeTranslate(t, 'chat.modelReplaced', 'Your AI model was retired. Now using:')}{' '}
+              <bdi>{modelChange.to}</bdi>
+            </p>
+          )}
           {error && (
             <div className="text-center mt-2 space-y-1">
               <p className="text-red-500 text-xs">{error}</p>

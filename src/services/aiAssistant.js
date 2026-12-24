@@ -2,6 +2,7 @@ import {
   streamComplete as agentStreamComplete,
   buildMessages as agentBuildMessages,
   loadConfig as loadPackageConfig,
+  saveConfig as savePackageConfig,
   isConfigReady,
 } from 'modeldispatcher-browser-agent';
 
@@ -10,7 +11,7 @@ export const PROVIDERS = {
     id: 'gemini',
     name: 'Google Gemini',
     free: false,
-    defaultModel: 'gemini-2.0-flash',
+    defaultModel: 'gemini-2.5-flash',
     placeholder: 'AIza...',
     infoUrl: 'https://aistudio.google.com/app/apikey',
     infoText: 'Get free key from Google AI Studio →',
@@ -172,8 +173,23 @@ export function buildApiMessages(uiMessages, { appendSimBegin = false } = {}) {
   });
 }
 
+/** Point the active and the saved config at the model that took over a retired one. */
+function adoptModel({ provider, from, to }) {
+  config = {
+    ...config,
+    providers: config.providers.map((entry) => (
+      entry.provider === provider && entry.model === from ? { ...entry, model: to } : entry
+    )),
+  };
+  if (loadPackageConfig().providers.length > 0) savePackageConfig(config);
+  else localStorage.setItem('aiModel', to);
+}
+
+// Room for a list of proposed tasks; models that think first spend part of it on that.
+const MAX_REPLY_TOKENS = 4096;
+
 // Multi-turn chat streaming (messages must already be normalized via buildApiMessages)
-export async function streamChat(messages, systemPrompt, onChunk, { signal } = {}) {
+export async function streamChat(messages, systemPrompt, onChunk, { signal, onModelReplaced } = {}) {
   // Rate limit check
   checkRateLimit('chat-stream');
 
@@ -194,5 +210,10 @@ export async function streamChat(messages, systemPrompt, onChunk, { signal } = {
     systemInstruction: systemPrompt,
     onChunk: emit,
     signal,
+    maxTokens: MAX_REPLY_TOKENS,
+    onModelReplaced: (replacement) => {
+      adoptModel(replacement);
+      onModelReplaced?.(replacement);
+    },
   });
 }

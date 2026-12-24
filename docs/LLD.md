@@ -587,6 +587,9 @@ validation live in `modeldispatcher-browser-agent`; this file keeps app state.
   and `loadAIConfigFromStorage()` (also dispatches the `ai-config-updated`
   window event and returns readiness). `isAIReady()` — true for Ollama or when a
   key is present. `getCurrentProvider()`.
+- **Retired models** — `streamChat` passes `onModelReplaced` to the agent. When the agent
+  reports that another model answered, `adoptModel` saves it over the retired one and the
+  chat shows a one-line notice.
 - **Rate limiting** — `checkRateLimit(key)` enforces a 3s throttle per action.
   On by default for real users; `shouldRateLimitByDefault` turns it off under
   unit tests and automated browsers (`navigator.webdriver`).
