@@ -26,8 +26,8 @@
     "@joka-07/drive-sync": "^0.2.0",
     "i18next": "^26.3.6",
     "lucide-react": "^1.27.0",
-    "modeldispatcher-browser-agent": "^0.7.2",
-    "modeldispatcher-react-ui": "^0.7.2",
+    "modeldispatcher-browser-agent": "^0.7.3",
+    "modeldispatcher-react-ui": "^0.7.3",
     "react": "^19.2.8",
     "react-dom": "^19.3.0",
     "react-i18next": "^17.0.11"
