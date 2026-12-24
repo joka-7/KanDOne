@@ -110,3 +110,18 @@ describe('ChatModal — no provider configured', () => {
     expect(screen.getByRole('note')).toHaveTextContent('אתם משוחחים עם AI');
   });
 });
+
+describe('ChatModal reply language', () => {
+  it.each([
+    ['he', 'ענה בעברית.'],
+    ['fr', 'Réponds en français.'],
+    ['en', 'Respond in English.'],
+  ])('ends the %s prompt with the language instruction, after the English block format', async (language, instruction) => {
+    render(<ChatModal {...defaultProps} language={language} onApplyActions={vi.fn()} contextTasks={[]} />);
+    await userEvent.type(screen.getByRole('textbox'), 'hi{Enter}');
+
+    await waitFor(() => expect(mockStreamChat).toHaveBeenCalled());
+    const systemPrompt = mockStreamChat.mock.calls[0][1];
+    expect(systemPrompt.split('\n\n').at(-1)).toContain(instruction);
+  });
+});

@@ -8,6 +8,14 @@ import { TASKS_TERMINAL_STATUSES } from '../statuses';
 
 const LANG = { en: 'Respond in English.', he: 'ענה בעברית.', fr: 'Réponds en français.' };
 
+/**
+ * Goes last in the prompt: with the English block format after it, small models
+ * answered Hebrew questions in English.
+ */
+export function getReplyLanguagePrompt(language = 'en') {
+  return `${LANG[language] || LANG.en} Write task names and steps in that language too, unless the user wrote in another one.`;
+}
+
 /** Enough for a real backlog while keeping the prompt small for free-tier models. */
 const MAX_CONTEXT_TASKS = 60;
 
@@ -15,7 +23,7 @@ const MAX_CONTEXT_TASKS = 60;
  * What the assistant needs to talk about the user's own tasks: today's date and
  * the open tasks, most pressing first, each with the id a suggestion refers to.
  */
-export function getTaskContextPrompt(tasks = [], language = 'en', now = new Date()) {
+export function getTaskContextPrompt(tasks = [], now = new Date()) {
   const open = sortByScore(tasks.filter((task) => !TASKS_TERMINAL_STATUSES.includes(task.status)), { now })
     .slice(0, MAX_CONTEXT_TASKS)
     .map((task) => [
@@ -26,9 +34,7 @@ export function getTaskContextPrompt(tasks = [], language = 'en', now = new Date
     ].filter(Boolean).join(', '));
   const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(now);
   return `Today is ${weekday}, ${formatDateOnly(now)}.
-${open.length ? `The user's open tasks:\n${open.join('\n')}` : 'No task list was shared with you.'}
-
-${LANG[language] || LANG.en}`;
+${open.length ? `The user's open tasks:\n${open.join('\n')}` : 'No task list was shared with you.'}`;
 }
 
 export function getGoalsTasksSystemPrompt(tasks = [], language = 'en') {
