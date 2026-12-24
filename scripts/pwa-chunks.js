@@ -1,7 +1,7 @@
 /**
  * Keeps the Android sign-in plugin out of the web app's service-worker precache.
  *
- * `@capgo/capacitor-social-login` is reached only from nativeGoogleAuth.js,
+ * `@capgo/capacitor-social-login` is reached only from @joka-07/capacitor-auth,
  * which the web build never calls (it runs only inside the Capacitor shell,
  * where the files ship in the APK and no service worker runs). Its chunks are
  * still emitted into dist/ for the APK, but precaching them made every web

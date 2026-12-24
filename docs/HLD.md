@@ -195,7 +195,7 @@ graph TD
 - **Services** — side-effecting integrations: `aiAssistant.js` (multi-provider
   streaming via `modeldispatcher-browser-agent`; `coachPrompts.js` holds the prompt text
   so the board can build a prompt without importing the provider client),
-  `driveSync.js` (Google's sign-in script loaded on demand; Drive REST calls via `fetch`),
+  `driveSync.js` (KanDOne's setup of the `@joka-07/drive-sync` engine, which calls Google directly),
   `usePwaInstall.js`.
 - **Persistence** — `localStorage` is the always-on local store; the signed-in
   user's own Drive `appDataFolder` is an optional cloud mirror, one JSON file per
@@ -494,7 +494,7 @@ Reminders only fire while the app is open or running as an installed PWA.
 | Integration | Purpose | Notes |
 | --- | --- | --- |
 | **Google Identity Services** | Google sign-in (browser) | Token client (`accounts.google.com/gsi/client`), popup only; client ID from `VITE_GOOGLE_CLIENT_ID`. |
-| **Android Credential Manager + AuthorizationClient** | Google sign-in (Android app) | Via `@capgo/capacitor-social-login` (`src/nativeGoogleAuth.js`), because Google blocks OAuth inside a WebView. Same Web client ID; Google matches it to the Android OAuth client registered for package `io.github.joka7.kandone` and the release key's SHA-1. Renews the Drive token without UI. |
+| **Android Credential Manager + AuthorizationClient** | Google sign-in (Android app) | Via `@capgo/capacitor-social-login` through `@joka-07/capacitor-auth`, because Google blocks OAuth inside a WebView. Same Web client ID; Google matches it to the Android OAuth client registered for package `io.github.joka7.kandone` and the release key's SHA-1. Renews the Drive token without UI. |
 | **Google Drive API v3** | Optional cloud mirror | One JSON file per device in the user's `appDataFolder`; queued writes coalesced into one upload of this device's file. |
 | **AI providers** | Coaching/chat | Gemini, Groq, OpenAI, Anthropic (SDK) and local Ollama. Streaming responses. Keys stored per-browser. |
 | **PWA / Workbox** | Offline + install | Precache app shell; Drive calls are not cached; the Android-only sign-in chunks are excluded (`scripts/pwa-chunks.js`). |
@@ -579,7 +579,7 @@ The OAuth client ID is a **public identifier** (not a secret). With
 | Browser tokens last 1 h with no refresh | One click on Connect Drive reconnects; local edits are kept and replayed. |
 | Legacy multi-mode helpers add complexity | Isolated in `statuses.js` / sanitize; `tasks` is the only live path. |
 | No conflict resolution across devices | Per-record last-write-wins. Each write is stamped `max(now, newest stamp already read + 1)`, so a device whose clock runs behind still wins with an edit made after it read the others; concurrent edits on two devices still resolve by stamp, not by intent. Acceptable for single-user use. |
-| Device files accumulate | A new file appears whenever a browser's storage is cleared (new device id), per tab without Web Locks, or when an unreadable own file is abandoned. Listing is paginated so none is missed; nothing compacts old files yet. |
+| Device files accumulate | A new file appears whenever a browser's storage is cleared (new device id), per tab without Web Locks, or when an unreadable own file is abandoned. A file idle for 90 days that holds no record's newest copy is deleted automatically. |
 | Unsynced edit beats a remote delete | A record with a pending local edit is kept and re-uploaded even if another device deleted it meanwhile — the edit is newer work the user can see. |
 | Display preferences do not sync | Deliberate: a phone and a desktop want different screens. They live in `kandoneViewPrefsV1` on each device. |
 | Reminders require active app/PWA | No service-worker background scheduling in v1. |
@@ -597,7 +597,7 @@ The OAuth client ID is a **public identifier** (not a secret). With
 | FR3 drag-and-drop | `TasksApp.jsx` (`handleDragStart/Over/Drop`) |
 | FR4 local persistence | `TasksApp.jsx` effect, `storageKeys.js` |
 | FR5 import/export | `TasksApp.jsx`, `sanitize.js`, undo toast |
-| FR6 cloud sync | `driveSync.js` (`createDriveSync`, `applyOperations`), `labelSync.js`, `pendingSync.js` |
+| FR6 cloud sync | `driveSync.js` (`createDriveSync` on `@joka-07/drive-sync`), `labelSync.js`, `pendingSync.js` |
 | FR7 views | Board/List/Timeline/Stats in `TasksApp.jsx`, lazy `CalendarView.jsx` |
 | FR8 AI | `services/aiAssistant.js`, `ChatModal.jsx`, `promptSafety.js` |
 | FR9 i18n | `i18n.js`, `locales/*`, locale parity tests |

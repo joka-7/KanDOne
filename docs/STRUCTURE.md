@@ -178,7 +178,6 @@ KanDOne/
 │   │   ├── labelColors.test.js
 │   │   ├── labelSync.test.js
 │   │   ├── localeParity.test.js
-│   │   ├── nativeGoogleAuth.test.js
 │   │   ├── pendingSync.test.js
 │   │   ├── phaseB.test.js
 │   │   ├── promptSafety.test.js
@@ -267,7 +266,6 @@ KanDOne/
 │   ├── index.css
 │   ├── main.jsx
 │   ├── modeldispatcher.config.js
-│   ├── nativeGoogleAuth.js            # Android app only: Google Drive token from the OS via Capacitor
 │   ├── sanitize.js                    # Import/localStorage data whitelisting
 │   ├── statuses.js
 │   ├── storageKeys.js
