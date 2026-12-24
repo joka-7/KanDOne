@@ -346,7 +346,8 @@
       "planDay": "Plan my day",
       "whatNext": "What should I do first?",
       "brainDump": "I will write everything on my mind, turn it into tasks"
-    }
+    },
+    "modelReplaced": "Your AI model was retired. Now using:"
   },
   "settings": {
     "title": "Settings",

@@ -164,6 +164,7 @@ KanDOne/
 │   │   ├── AppErrorBoundary.test.jsx
 │   │   ├── ChatModal.test.jsx
 │   │   ├── TasksApp.logic.test.js
+│   │   ├── aiAssistant.models.test.js
 │   │   ├── aiAssistant.test.js
 │   │   ├── androidApk.test.js
 │   │   ├── assistantActions.test.js

@@ -339,7 +339,8 @@
       "planDay": "Planifie ma journée",
       "whatNext": "Par quoi commencer ?",
       "brainDump": "Je vide mon sac, transforme tout ça en tâches"
-    }
+    },
+    "modelReplaced": "Votre modèle d'IA a été retiré. Modèle utilisé maintenant :"
   },
   "settings": {
     "title": "Paramètres",
