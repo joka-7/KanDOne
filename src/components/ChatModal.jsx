@@ -10,7 +10,7 @@ import {
 import { delimUserField } from '../utils/promptSafety';
 import { scoreTask } from '../utils/taskPriority';
 import { parseAssistantReply, ASSISTANT_ACTION_PROTOCOL } from '../utils/assistantActions';
-import { getTaskContextPrompt } from '../services/coachPrompts';
+import { getReplyLanguagePrompt, getTaskContextPrompt } from '../services/coachPrompts';
 import AssistantSuggestions from './AssistantSuggestions';
 import { useModalA11y } from '../hooks/useModalA11y';
 
@@ -246,7 +246,12 @@ function ChatModalInner({
 
   const basePrompt = systemPromptOverride || buildTaskCoachPrompt(task);
   const systemPrompt = onApplyActions
-    ? [basePrompt, getTaskContextPrompt(contextTasks, language), ASSISTANT_ACTION_PROTOCOL].join('\n\n')
+    ? [
+      basePrompt,
+      getTaskContextPrompt(contextTasks),
+      ASSISTANT_ACTION_PROTOCOL,
+      getReplyLanguagePrompt(language),
+    ].join('\n\n')
     : basePrompt;
 
   const subtitle = simulationTitle
