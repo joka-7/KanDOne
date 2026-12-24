@@ -2,6 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Browsers paint native controls grey; in the base layer so utilities still win. */
+@layer base {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+  select,
+  textarea {
+    background-color: rgb(var(--bg-white));
+  }
+}
+
 .custom-scrollbar::-webkit-scrollbar { width: 4px; }
 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 2px; }
@@ -15,6 +24,40 @@
 
 body {
   font-family: system-ui, -apple-system, sans-serif;
+  background-color: rgb(var(--bg-white));
+  color: rgb(var(--text-gray-900));
+}
+
+.dark {
+  color-scheme: dark;
+}
+
+.theme-light {
+  color-scheme: light;
+}
+
+/* The shared AI components ship their own light palette as variables. */
+.dark .md-picker,
+.dark .md-ask-externally,
+.dark .md-no-provider,
+.dark .md-paste-reply {
+  --md-accent-soft: rgb(var(--bg-blue-50));
+  --md-border: rgb(var(--border-gray-200));
+  --md-text: rgb(var(--text-gray-900));
+  --md-text-muted: rgb(var(--text-gray-500));
+  --md-surface: rgb(var(--bg-white));
+  --md-surface-muted: rgb(var(--bg-gray-100));
+}
+
+/* The link reads --md-accent, which the picker also uses as a button colour. */
+.dark .md-glossary-link {
+  color: rgb(var(--text-blue-600));
+}
+
+/* The notice hard-codes its colours, and its grey is below AA contrast. */
+.md-conversation-intro.md-conversation-intro {
+  background: rgb(var(--bg-gray-100));
+  color: rgb(var(--text-gray-600));
 }
 
 @media (max-width: 639px) {

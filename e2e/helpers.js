@@ -34,6 +34,11 @@ export async function saveForm(page) {
   await page.getByRole('button', { name: /Save Changes/i }).click();
 }
 
+/** Impact, effort, type, reminder and notes sit behind this in the task form. */
+export async function openMoreOptions(page) {
+  await page.getByRole('button', { name: /^More options/i }).click();
+}
+
 export async function goToBoardTab(page) {
   await page.getByRole('button', { name: /Status Board/i }).click();
 }

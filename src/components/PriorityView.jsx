@@ -29,7 +29,7 @@ const IMPACT_STYLES = {
   low: 'bg-gray-50 text-gray-500 border-gray-200',
 };
 
-function TaskRow({ task, priority, tiers, labels, onOpen, tt, lang, isRTL }) {
+function TaskRow({ task, priority, tiers, labels, onOpen, tt, lang }) {
   const style = getBandStyle(priority.band);
   const overdue = priority.urgency === 'overdue';
   return (
@@ -38,8 +38,8 @@ function TaskRow({ task, priority, tiers, labels, onOpen, tt, lang, isRTL }) {
       onClick={() => onOpen(task.id)}
       data-testid="priority-task-row"
       style={task.cardColor ? { backgroundColor: task.cardColor } : undefined}
-      className={`w-full ${isRTL ? 'text-right border-r-4' : 'text-left border-l-4'} ${style.stripe} ${
-        task.cardColor ? '' : 'bg-white hover:bg-emerald-50 active:bg-emerald-100'
+      className={`w-full text-start border-s-4 ${style.stripe} ${
+        task.cardColor ? 'theme-light' : 'bg-white hover:bg-emerald-50 active:bg-emerald-100'
       } border border-gray-200 rounded-lg px-3 py-2.5 min-h-[52px] transition-colors`}
     >
       <div className="flex items-start justify-between gap-2">
@@ -112,7 +112,6 @@ export default function PriorityView({
   tiers = DEFAULT_EFFORT_TIERS,
   onTiersChange,
   onOpenTask,
-  isRTL = false,
 }) {
   const { t, i18n } = useTranslation();
   const tt = (key, fallback) => t(`tasks.${key}`, fallback);
@@ -189,7 +188,6 @@ export default function PriorityView({
                       onOpen={onOpenTask}
                       tt={tt}
                       lang={i18n.language}
-                      isRTL={isRTL}
                     />
                   ))}
                 </div>

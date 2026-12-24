@@ -87,6 +87,10 @@ backward-compatible data cleansing, but the app boots straight into `tasks` mode
 - FR14 — Optional browser reminders before due date/time (while app/PWA is active).
 - FR15 — Highlight overdue (past due, non-terminal) tasks on board, list, and detail.
 - FR16 — Undo toast for delete task/step/label and for import overwrite.
+- FR17 — Add a task from one typed line, picking out its date, time, priority and labels.
+- FR18 — My Day: what is overdue, due today and due in the next 7 days, with one-tap complete and postpone.
+- FR19 — Per-device display preferences: theme, screens and their order, start screen, board columns, card size.
+- FR20 — The AI assistant may propose task changes; none is applied without the user pressing Apply.
 
 ### 4.2 Non-Functional
 - NFR1 — **Offline-first:** all core features work without a network.
@@ -301,7 +305,8 @@ Drag-and-drop status changes and step-status cycling follow the same pattern:
 update React state → `localStorage` effect persists → best-effort Drive write
 when signed in. When a **routine** task lands on `completed`, `applyTaskStatusChange`
 (in `recurrence.js`) resets steps to `todo`, sets status back to `active`, and
-computes the next `dueDate` before persisting.
+computes the next `dueDate` before persisting. A routine completed late skips the
+occurrences already past.
 
 ### 8.3 Google sign-in & cloud sync
 
@@ -447,8 +452,21 @@ sequenceDiagram
     AI->>P: POST (SSE / streaming)
     P-->>AI: token stream
     AI-->>CM: onChunk(partial) → live render
+    CM->>CM: parseAssistantReply() → text + validated proposals
+    U->>CM: tick proposals, "Apply to my tasks"
+    CM->>CM: onApplyActions → applyAssistantActions() in TasksApp, with Undo
     U->>CM: "Save to notes" (optional) → appends to task.notes
 ```
+
+**Task access.** While `assistantSeesTasks` is on (the default), the system prompt lists
+the open tasks (id, name, status, priority, dates) so the assistant can answer about
+them. The chat says so, and the setting turns it off.
+
+**Proposals.** The model writes changes as a fenced JSON block. `assistantActions.js`
+accepts three actions only (add a task, update a task, add steps), drops unknown task
+ids, and passes every field through `sanitizeTaskRecords`. There is no delete action, and
+nothing runs until the user presses Apply, so text injected through a task name can at
+most suggest a visible change.
 
 ### 8.5 Import / export
 
@@ -563,6 +581,7 @@ The OAuth client ID is a **public identifier** (not a secret). With
 | No conflict resolution across devices | Per-record last-write-wins. Each write is stamped `max(now, newest stamp already read + 1)`, so a device whose clock runs behind still wins with an edit made after it read the others; concurrent edits on two devices still resolve by stamp, not by intent. Acceptable for single-user use. |
 | Device files accumulate | A new file appears whenever a browser's storage is cleared (new device id), per tab without Web Locks, or when an unreadable own file is abandoned. Listing is paginated so none is missed; nothing compacts old files yet. |
 | Unsynced edit beats a remote delete | A record with a pending local edit is kept and re-uploaded even if another device deleted it meanwhile — the edit is newer work the user can see. |
+| Display preferences do not sync | Deliberate: a phone and a desktop want different screens. They live in `kandoneViewPrefsV1` on each device. |
 | Reminders require active app/PWA | No service-worker background scheduling in v1. |
 | Board DnD is HTML5-only (no touch / keyboard reorder) | Deferred; phone PWA cannot drag cards yet. |
 | Manual card order within a column | Deferred (needs schema `order` + migration). |
@@ -585,27 +604,11 @@ The OAuth client ID is a **public identifier** (not a secret). With
 | FR10 labels | `LabelPicker.jsx`, `labelColors.js`, `sanitize.js` |
 | FR11 card color & duration | `CardColorPicker.jsx`, `TasksApp.jsx`, `sanitize.js` |
 | FR12–FR14 due time, routines, reminders | `RoutineReminderFields.jsx`, `recurrence.js`, `reminders.js` |
+| FR17 quick add | `quickAdd.js`, `QuickAddBar.jsx` |
+| FR18 My Day | `dayPlan.js`, `TodayView.jsx`, `CompleteButton.jsx` |
+| FR19 preferences | `viewPrefs.js`, `useViewPrefs.js`, `DisplaySettings.jsx`, `tailwind.config.js` |
+| FR20 AI proposals | `assistantActions.js`, `AssistantSuggestions.jsx`, `ChatModal.jsx` |
 | FR15 overdue | `taskHelpers.isTaskOverdue`, board/list/detail UI |
 | FR16 undo | `TasksApp` toast action for delete/import |
 
 See the [LLD](./LLD.md) for the function-by-function realisation of each item.
-
----
-
-## 14. Audit follow-ups (A–I)
-
-A 2026 full-app audit shipped as PRs **#8–#16** (sections A–I). Highlights:
-
-| Section | Focus | Notable outcomes |
-| --- | --- | --- |
-| A | Correctness | Local-date parsing, reminder timing, related board bugs |
-| B | Data integrity | Cloud/local persistence paths that could drop data |
-| C | Dead code | Removed unused JobFlowTracker / interview template surface |
-| D | Architecture | `taskHelpers.js`, root `AppErrorBoundary`, real unit tests |
-| E | Features | Overdue highlighting, undo toast, calendar dark-mode fix |
-| F | A11y / i18n | `html` lang/dir, locale parity, modal a11y, axe e2e |
-| G | Performance | Lazy Google sign-in script, Calendar/modals; bundle analyze |
-| H | Security | CSP harden + Vercel header, wire `delimUserField`, Dependabot |
-| I | Testing / CI | Lint gate, `sanitize.test.js`, Playwright path cleanup |
-
-Deferred items (still open product work) are listed in §12 and in each PR body.

@@ -28,25 +28,26 @@ function LabelChip({ label, selected, onClick, onColorPick, showColorButton, col
   const fg = readableTextColor(bg);
   return (
     <span className="relative inline-flex items-center">
-      <button
-        type="button"
-        onClick={onClick}
-        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-semibold border transition-all ${selected ? 'ring-2 ring-offset-1 ring-gray-400' : 'opacity-50 hover:opacity-90'}`}
-        style={{ backgroundColor: bg, color: fg, borderColor: bg }}
+      <span
+        className={`inline-flex items-center rounded-full text-xs font-semibold border-2 transition-colors ${selected ? '' : 'bg-white text-gray-700'}`}
+        style={{ borderColor: bg, ...(selected && { backgroundColor: bg, color: fg }) }}
       >
         {showColorButton && (
-          <span
-            role="button"
-            tabIndex={-1}
+          <button
+            type="button"
+            aria-label={`${colorTitle}: ${label.text}`}
             title={colorTitle}
-            onClick={(e) => { e.stopPropagation(); setShowPalette(v => !v); }}
-            className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-white/85 hover:bg-white shrink-0"
+            aria-expanded={showPalette}
+            onClick={() => setShowPalette(v => !v)}
+            className="ms-1 inline-flex items-center justify-center w-6 h-6 rounded-full shrink-0"
           >
-            <Palette size={10} style={{ color: bg }} />
-          </span>
+            <Palette size={12} aria-hidden />
+          </button>
         )}
-        {label.text}
-      </button>
+        <button type="button" onClick={onClick} aria-pressed={selected} className="py-1 ps-1 pe-2.5 min-h-[28px]">
+          {label.text}
+        </button>
+      </span>
       {showPalette && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setShowPalette(false)} />
@@ -55,6 +56,7 @@ function LabelChip({ label, selected, onClick, onColorPick, showColorButton, col
               <button
                 key={c}
                 type="button"
+                aria-label={c}
                 onClick={() => { onColorPick(c); setShowPalette(false); }}
                 className={`w-5 h-5 rounded-full border-2 ${c === bg ? 'border-gray-700' : 'border-gray-200'}`}
                 style={{ backgroundColor: c }}
@@ -106,6 +108,7 @@ export default function LabelPicker({
                 onClick={() => onDelete(label.id)}
                 className="ms-0.5 text-gray-400 hover:text-red-500 transition-colors"
                 title={t('form.deleteLabel', 'Delete label')}
+                aria-label={`${t('form.deleteLabel', 'Delete label')}: ${label.text}`}
               >
                 <X size={12} />
               </button>
@@ -120,11 +123,13 @@ export default function LabelPicker({
             onChange={e => setNewLabel(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleCreate(); } }}
             placeholder={t('form.addLabelPlaceholder', 'New label name...')}
+            aria-label={t('form.addLabelPlaceholder', 'New label name...')}
             className="flex-1 border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-400"
           />
           <button
             type="button"
             onClick={handleCreate}
+            aria-label={t('form.addLabel', 'Add label')}
             className="px-2 py-1.5 bg-emerald-100 text-emerald-700 rounded-lg hover:bg-emerald-200 transition-colors shrink-0"
           >
             <Plus size={14} />

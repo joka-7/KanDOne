@@ -16,12 +16,22 @@ export const CARD_COLOR_PALETTE = [
   '#c4b5fd', '#d8b4fe', '#f0abfc', '#f9a8d4', '#fda4af', '#cbd5e1',
 ];
 
+/** WCAG relative luminance of a #rrggbb colour, or null when it is not one. */
+function relativeLuminance(hex) {
+  const channels = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex ?? ''));
+  if (!channels) return null;
+  const [r, g, b] = channels.slice(1).map((part) => {
+    const value = parseInt(part, 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Black or white, whichever contrasts more. One of the two always reaches AA (4.5:1). */
 export function readableTextColor(hex) {
-  const c = String(hex || '').replace('#', '');
-  if (c.length !== 6) return '#1f2937';
-  const r = parseInt(c.substring(0, 2), 16);
-  const g = parseInt(c.substring(2, 4), 16);
-  const b = parseInt(c.substring(4, 6), 16);
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.6 ? '#1f2937' : '#ffffff';
+  const luminance = relativeLuminance(hex);
+  if (luminance === null) return '#000000';
+  const onWhite = 1.05 / (luminance + 0.05);
+  const onBlack = (luminance + 0.05) / 0.05;
+  return onWhite >= onBlack ? '#ffffff' : '#000000';
 }

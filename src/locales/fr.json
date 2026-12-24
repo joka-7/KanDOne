@@ -52,12 +52,13 @@
     "syncNow": "Synchroniser",
     "syncNowRetry": "Réessayer la synchronisation",
     "syncErrorBadge": "Problème de sync",
-    "syncErrorTooltip": "La dernière synchronisation a échoué — utilisez « Réessayer ». (Cliquer sur ce bouton vous déconnecte.)",
+    "syncErrorTooltip": "La dernière synchronisation a échoué. Appuyez pour réessayer.",
     "androidApp": "Application Android",
     "androidAppTooltip": "Télécharger l'application Android (APK). Ouvrez le fichier sur votre téléphone pour l'installer.",
     "pendingChanges": "En attente de synchronisation : {{count}}",
     "offline": "Hors ligne",
-    "offlineTooltip": "Pas de connexion à Google Drive. Vos modifications sont enregistrées sur cet appareil et seront synchronisées au retour de la connexion."
+    "offlineTooltip": "Pas de connexion à Google Drive. Vos modifications sont enregistrées sur cet appareil et seront synchronisées au retour de la connexion.",
+    "synced": "Synchronisé"
   },
   "tabs": {
     "board": "Tableau",
@@ -66,7 +67,8 @@
     "calendar": "Calendrier",
     "stats": "Statistiques",
     "priority": "Priorité",
-    "type": "Par type"
+    "type": "Par type",
+    "today": "Ma journée"
   },
   "calendar": {
     "today": "Aujourd'hui",
@@ -277,7 +279,9 @@
     "tasksShortcutEsc": "Fermer les détails de la tâche / annuler l'édition",
     "tasksFinalTip": "Vous êtes prêt ! Commencez par ajouter votre première tâche et décomposez-la en étapes.",
     "tasksFeaturePriority": "Classement par priorité — que faire ensuite",
-    "tasksFeatureType": "Regrouper par type : réparer, acheter, appeler, etc."
+    "tasksFeatureType": "Regrouper par type : réparer, acheter, appeler, etc.",
+    "tasksShortcutQ": "Ajout rapide : écrivez une tâche puis Entrée",
+    "tasksShortcutSearch": "Rechercher dans vos tâches"
   },
   "ai": {
     "title": "Assistant IA",
@@ -317,12 +321,25 @@
     "placeholder": "Écrivez un message... (Entrée pour envoyer)",
     "saveToNotes": "Sauvegarder dans les notes",
     "saved": "Sauvegardé ✓",
-    "titleTasks": "Coach tâches",
+    "titleTasks": "Coach de tâches",
     "coachingTitle": "Coaching IA",
     "coachingEmpty": "Démarrage de la session de coaching...",
     "taskGeneral": "Coaching général",
     "errorTitle": "Une erreur est survenue",
-    "errorClose": "Fermer"
+    "errorClose": "Fermer",
+    "newChat": "Nouvelle conversation",
+    "close": "Fermer",
+    "send": "Envoyer",
+    "stop": "Arrêter",
+    "seesTasks": "Vos tâches ouvertes sont partagées avec le fournisseur d'IA choisi. Vous pouvez désactiver cela dans « À votre goût ».",
+    "seesNothing": "L'assistant ne voit que ce que vous écrivez ici.",
+    "prompts": {
+      "breakDown": "Découpe cette tâche en étapes",
+      "firstStep": "Quel est le plus petit premier pas ?",
+      "planDay": "Planifie ma journée",
+      "whatNext": "Par quoi commencer ?",
+      "brainDump": "Je vide mon sac, transforme tout ça en tâches"
+    }
   },
   "settings": {
     "title": "Paramètres",
@@ -412,7 +429,8 @@
       "addTask": "Ajouter une tâche",
       "moreMenu": "Plus d'options",
       "language": "Langue",
-      "deleteSyncedData": "Supprimer les données synchronisées et se déconnecter"
+      "deleteSyncedData": "Supprimer les données synchronisées et se déconnecter",
+      "subtitle": "Vos tâches, à votre façon"
     },
     "status": {
       "active": "Actif",
@@ -442,7 +460,8 @@
       "emptyColumn": "Déposez une tâche ici",
       "dragHandle": "Glisser pour réordonner",
       "signInButton": "Se connecter avec Google — synchroniser partout",
-      "loadButton": "Restaurer depuis une sauvegarde JSON"
+      "loadButton": "Restaurer depuis une sauvegarde JSON",
+      "search": "Rechercher et filtrer"
     },
     "list": {
       "searchPlaceholder": "Rechercher des tâches...",
@@ -459,7 +478,8 @@
       "sortManual": "Tri : Ordre manuel",
       "sortScore": "Tri : Score de priorité",
       "sortDue": "Tri : Date d'échéance",
-      "sortType": "Tri : Type"
+      "sortType": "Tri : Type",
+      "clearFilters": "Effacer les filtres"
     },
     "form": {
       "editTitle": "Modifier la tâche",
@@ -511,7 +531,11 @@
       "effort": "Effort",
       "stepEffort": "Taille de l'étape",
       "when": "Quand",
-      "whenHint": "Définit la date d'échéance ci-dessous. Vous pouvez toujours la modifier."
+      "whenHint": "Définit la date d'échéance ci-dessous. Vous pouvez toujours la modifier.",
+      "moreOptions": "Plus d'options",
+      "moreOptionsHint": "répétition, rappel, effort, type, couleur, notes",
+      "stepMore": "Taille et étiquettes",
+      "addLabel": "Ajouter l'étiquette"
     },
     "detail": {
       "editDetails": "Modifier les détails",
@@ -520,7 +544,8 @@
       "progress": "Progression",
       "nextStep": "Prochaine étape",
       "notes": "Notes",
-      "dueDate": "Échéance"
+      "dueDate": "Échéance",
+      "breakDown": "Découper en étapes avec l'IA"
     },
     "stats": {
       "title": "Statistiques",
@@ -541,7 +566,12 @@
       "labelDeleted": "Étiquette supprimée.",
       "stepDeleted": "Étape supprimée.",
       "offline": "Vous êtes hors ligne — vos modifications sont enregistrées sur cet appareil.",
-      "backOnline": "De retour en ligne — vos modifications ont été synchronisées."
+      "backOnline": "De retour en ligne — vos modifications ont été synchronisées.",
+      "added": "Ajouté.",
+      "nextRound": "C'est fait ! Prochaine fois :",
+      "discarded": "Modifications non enregistrées.",
+      "keepEditing": "Reprendre",
+      "assistantApplied": "Les changements de l'assistant sont faits."
     },
     "alert": {
       "deleteConfirm": "Êtes-vous sûr de vouloir supprimer cette tâche ?",
@@ -663,6 +693,65 @@
       "title": "Par type",
       "subtitle": "Toutes les tâches regroupées par type d'action.",
       "empty": "Aucune tâche pour l'instant."
+    },
+    "nav": {
+      "label": "Écrans",
+      "more": "Plus"
+    },
+    "complete": {
+      "markDone": "Marquer comme fait",
+      "reopen": "Rouvrir"
+    },
+    "quickAdd": {
+      "label": "Ajout rapide",
+      "placeholder": "ex. Payer le loyer demain 17:00",
+      "submit": "Enregistrer la tâche rapide",
+      "reject": "Garder comme texte",
+      "highPriority": "Priorité haute"
+    },
+    "today": {
+      "clear": "Rien de prévu aujourd'hui.",
+      "count": "À faire aujourd'hui : {{count}}",
+      "empty": "Tout est fait. Ajoutez quelque chose ci-dessus quand vous voulez.",
+      "planWithAI": "Planifier",
+      "doToday": "Aujourd'hui",
+      "toTomorrow": "Demain",
+      "section": {
+        "overdue": "En retard",
+        "today": "Aujourd'hui",
+        "week": "7 prochains jours",
+        "undated": "Sans date"
+      }
+    },
+    "suggestions": {
+      "title": "Changements proposés",
+      "apply": "Appliquer à mes tâches",
+      "applied": "Ajouté à vos tâches",
+      "add_task": "Nouvelle tâche",
+      "update_task": "Modifier la tâche",
+      "add_steps": "Ajouter des étapes"
+    },
+    "display": {
+      "title": "À votre goût",
+      "theme": "Apparence",
+      "themes": {
+        "system": "Auto",
+        "light": "Clair",
+        "dark": "Sombre"
+      },
+      "views": "Écrans",
+      "viewsHint": "Cochez ce que vous utilisez, dans votre ordre. Sur téléphone, les quatre premiers sont dans la barre du bas.",
+      "moveUp": "Monter",
+      "moveDown": "Descendre",
+      "startView": "Ouvrir l'app sur",
+      "board": "Tableau",
+      "showColumn": "Afficher la colonne",
+      "compactCards": "Petites cartes : nom et date seulement",
+      "assistant": "Assistant IA",
+      "assistantHint": "Les noms, dates et priorités de vos tâches ouvertes sont envoyés au fournisseur d'IA que vous avez configuré. Désactivé, l'assistant ne connaît que ce que vous écrivez et la tâche ouverte.",
+      "assistantSeesTasks": "L'assistant voit mes tâches ouvertes",
+      "account": "Google Drive",
+      "signOut": "Déconnecter cet appareil"
     }
   },
   "recruiter": {

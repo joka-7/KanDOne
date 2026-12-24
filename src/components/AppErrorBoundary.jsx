@@ -62,7 +62,7 @@ export default class AppErrorBoundary extends React.Component {
             <button
               type="button"
               onClick={this.handleExport}
-              className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-colors"
+              className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold rounded-xl transition-colors"
             >
               Export my data (JSON backup)
             </button>

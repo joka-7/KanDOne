@@ -140,6 +140,24 @@ test.describe('capture README screenshots', () => {
     await snap(page, 'list-view.png');
   });
 
+  test('my day', async ({ page }) => {
+    await seedTasks(page);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'My Day' }).click();
+    await page.getByText('Morning standup').waitFor();
+
+    await snap(page, 'my-day.png');
+  });
+
+  test('dark board', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await seedTasks(page);
+    await page.goto('/');
+    await page.getByText('Fix the leaky kitchen faucet').waitFor();
+
+    await snap(page, 'board-dark.png');
+  });
+
   test('priority view', async ({ page }) => {
     await seedTasks(page);
     await page.goto('/');
@@ -216,7 +234,8 @@ test.describe('capture README screenshots', () => {
     await page.getByRole('button', { name: /List & Edit/i }).click();
     await selectListTask(page, 'Morning standup');
     await page.getByRole('button', { name: /Edit Details/i }).click();
-    await page.getByText('Routine task').waitFor();
+    // The routine fields sit under "More options", below the fold.
+    await page.getByRole('button', { name: /^More options/ }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
 
     await snap(page, 'phase-b-task-form.png');
   });

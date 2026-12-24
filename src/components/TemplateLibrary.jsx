@@ -10,7 +10,7 @@ const COLOR_MAP = {
   purple: { pill: 'bg-purple-100 text-purple-800 border-purple-200', active: 'bg-purple-600 text-white border-purple-600' },
   yellow: { pill: 'bg-yellow-100 text-yellow-800 border-yellow-200', active: 'bg-yellow-500 text-white border-yellow-500' },
   orange: { pill: 'bg-orange-100 text-orange-800 border-orange-200', active: 'bg-orange-500 text-white border-orange-500' },
-  green:  { pill: 'bg-green-100 text-green-800 border-green-200', active: 'bg-green-600 text-white border-green-600'  },
+  green:  { pill: 'bg-green-100 text-green-800 border-green-200', active: 'bg-green-700 text-white border-green-600'  },
   indigo: { pill: 'bg-indigo-100 text-indigo-800 border-indigo-200', active: 'bg-indigo-600 text-white border-indigo-600' },
 };
 
@@ -155,7 +155,7 @@ export default function TemplateLibrary({ t: tProp, onClose, onStartSimulation }
                         type="button"
                         data-testid="template-start-simulation"
                         onClick={() => onStartSimulation(key)}
-                        className="w-full text-left px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all text-white flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 border-emerald-600"
+                        className="w-full text-left px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all text-white flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 border-emerald-600"
                       >
                         🎭 {t('templates.practiceButtonTasks', 'Practice with AI coach')}
                       </button>
@@ -204,7 +204,7 @@ export default function TemplateLibrary({ t: tProp, onClose, onStartSimulation }
                       type="button"
                       data-testid="template-start-simulation"
                       onClick={() => onStartSimulation(activeCategory)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-white text-xs font-bold rounded-lg transition-colors bg-emerald-600 hover:bg-emerald-700"
+                      className="flex items-center gap-1.5 px-3 py-1.5 text-white text-xs font-bold rounded-lg transition-colors bg-emerald-700 hover:bg-emerald-800"
                     >
                       🎭 {t('templates.practiceButtonTasks', 'Practice with AI coach')}
                     </button>

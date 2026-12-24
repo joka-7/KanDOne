@@ -173,7 +173,7 @@ export function buildApiMessages(uiMessages, { appendSimBegin = false } = {}) {
 }
 
 // Multi-turn chat streaming (messages must already be normalized via buildApiMessages)
-export async function streamChat(messages, systemPrompt, onChunk) {
+export async function streamChat(messages, systemPrompt, onChunk, { signal } = {}) {
   // Rate limit check
   checkRateLimit('chat-stream');
 
@@ -193,5 +193,6 @@ export async function streamChat(messages, systemPrompt, onChunk) {
   return agentStreamComplete(config, apiMessages, {
     systemInstruction: systemPrompt,
     onChunk: emit,
+    signal,
   });
 }

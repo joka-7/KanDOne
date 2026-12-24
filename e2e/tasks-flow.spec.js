@@ -4,7 +4,7 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import {
   initTasksApp, fillLabeledInput, selectLabeledOption, saveForm, goToBoardTab, goToListTab,
-  acceptNextDialog, dragCardToColumn, selectListTask, goToPriorityTab, pickEffort,
+  acceptNextDialog, dragCardToColumn, selectListTask, goToPriorityTab, pickEffort, openMoreOptions,
 } from './helpers.js';
 
 test.describe('KanDOne task flows', () => {
@@ -143,6 +143,7 @@ test.describe('KanDOne task flows', () => {
   test('a big-impact small-effort task is flagged BISE and ranked as a quick win', async ({ page }) => {
     await page.getByRole('button', { name: /Add Task/i }).click();
     await fillLabeledInput(page, /Task Name/i, 'Reply to Dana');
+    await openMoreOptions(page);
     await selectLabeledOption(page, /^Impact$/i, 'high');
     // 30 minutes — inside the default "small effort" cut-point.
     await pickEffort(page, 'Minutes', 30);
@@ -174,6 +175,7 @@ test.describe('KanDOne task flows', () => {
   test('effort, impact and urgency round-trip through storage and back into the form', async ({ page }) => {
     await page.getByRole('button', { name: /Add Task/i }).click();
     await fillLabeledInput(page, /Task Name/i, 'Round Trip');
+    await openMoreOptions(page);
     await selectLabeledOption(page, /^Impact$/i, 'high');
     await pickEffort(page, 'Minutes', 30);
     await page.getByRole('button', { name: /^This week$/i }).click();
@@ -201,12 +203,14 @@ test.describe('KanDOne task flows', () => {
   test('sorting the list by priority score puts the most urgent first', async ({ page }) => {
     await page.getByRole('button', { name: /Add Task/i }).click();
     await fillLabeledInput(page, /Task Name/i, 'Someday Thing');
+    await openMoreOptions(page);
     await selectLabeledOption(page, /^Impact$/i, 'low');
     await page.getByRole('button', { name: /^Someday$/i }).click();
     await saveForm(page);
 
     await page.getByRole('button', { name: /Add Task/i }).click();
     await fillLabeledInput(page, /Task Name/i, 'Urgent Thing');
+    await openMoreOptions(page);
     await selectLabeledOption(page, /^Impact$/i, 'high');
     await page.getByRole('button', { name: /^Now$/i }).click();
     await saveForm(page);

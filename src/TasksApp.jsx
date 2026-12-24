@@ -5,7 +5,7 @@ import {
   Trash2, Edit2, ArrowLeft, ArrowRight, CheckCircle2, CheckCircle, Circle,
   Clock, AlertCircle, Calendar, Cloud, CloudOff, RefreshCw, WifiOff,
   ClipboardList, X, Languages, MoreVertical, Settings, Smartphone, Sparkles,
-  Repeat, Bell, Zap, Tag, Globe,
+  Repeat, Bell, Zap, Tag, Globe, Sun, SlidersHorizontal, ChevronDown, BookOpen, Target, Lightbulb
 } from 'lucide-react';
 import { getGoalsTasksSystemPrompt } from './services/coachPrompts';
 import { TASK_TEMPLATES } from './data/taskTemplates';
@@ -37,7 +37,7 @@ import LabelPicker, { LabelChipsReadOnly } from './components/LabelPicker';
 import CardColorPicker from './components/CardColorPicker';
 import RoutineReminderFields from './components/RoutineReminderFields';
 import { LABEL_COLOR_PALETTE, readableTextColor } from './utils/labelColors';
-import { applyTaskStatusChange } from './utils/recurrence';
+import { applyTaskStatusChange, formatDateOnly } from './utils/recurrence';
 import {
   buildReminderKey, formatDueDateTime, requestReminderPermission, shouldNotifyTask,
   showReminderNotification,
@@ -52,7 +52,7 @@ import {
   readDataOwner, writeDataOwner, clearLocalSyncState, countPending,
 } from './utils/pendingSync';
 import {
-  applyBoardDrag, ensureBoardOrders, nextBoardOrder, sanitizeBoardOrder,
+  applyBoardDrag, ensureBoardOrders, nextBoardOrder, sanitizeBoardOrder, sortByBoardOrder, BOARD_ORDER_GAP,
 } from './utils/boardOrder';
 import {
   safeStr, cycleStepStatus, makeInitialDuration, makeInitialEffort, makeInitialTask,
@@ -69,6 +69,12 @@ import { parseEffortTiersPayload, sanitizeEffortTiers } from './utils/effortScal
 import { TASK_TYPES, sortByType } from './utils/taskTypes';
 import TypePicker from './components/TypePicker';
 import TypeBadge from './components/TypeBadge';
+import QuickAddBar from './components/QuickAddBar';
+import TodayView from './components/TodayView';
+import CompleteButton from './components/CompleteButton';
+import { useViewPrefs } from './hooks/useViewPrefs';
+import { getVisibleViews } from './utils/viewPrefs';
+import { applyAssistantActions } from './utils/assistantActions';
 
 // Modal / tab-scoped views — keep them out of the initial board paint.
 const ChatModal = lazy(() => import('./components/ChatModal'));
@@ -78,11 +84,22 @@ const APIKeySettings = lazy(() => import('./components/APIKeySettings'));
 const Onboarding = lazy(() => import('./components/Onboarding'));
 const PriorityView = lazy(() => import('./components/PriorityView'));
 const TypeView = lazy(() => import('./components/TypeView'));
+const DisplaySettings = lazy(() => import('./components/DisplaySettings'));
 
 const MODE = 'tasks';
 /** First wait before a failed sync retries itself; it doubles up to the cap. */
 const SYNC_RETRY_BASE_MS = 15_000;
 const SYNC_RETRY_MAX_MS = 5 * 60_000;
+/** How often an open app looks for changes made on another device. */
+const BACKGROUND_PULL_MS = 60_000;
+/** Views that fit in the phone's bottom bar; the rest are under "More". */
+const BOTTOM_BAR_VIEWS = 4;
+
+/** Whether a task uses any field the form keeps under "More options". */
+const usesMoreOptions = (task) => Boolean(
+  task.type || task.effort?.value || task.cardColor || task.notes
+  || task.routine?.enabled || task.reminder?.enabled || (task.impact && task.impact !== 'medium'),
+);
 
 const PRIORITY_COLORS = {
   high: 'bg-red-100 text-red-700 border-red-200',
@@ -133,7 +150,9 @@ export default function TasksApp() {
   const [selectedId, setSelectedId] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState(makeInitialTask());
-  const [activeTab, setActiveTab] = useState('board');
+  const [viewPrefs, updateViewPrefs] = useViewPrefs();
+  const [initialView] = useState(viewPrefs.startView);
+  const [activeTab, setActiveTab] = useState(initialView);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [labelFilter, setLabelFilter] = useState('all');
@@ -175,6 +194,11 @@ export default function TasksApp() {
   const [showTemplates, setShowTemplates] = useState(false);
   const [showAISettings, setShowAISettings] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatPrompt, setChatPrompt] = useState('');
+  const [conversations] = useState(() => new Map());
+  const [showDisplaySettings, setShowDisplaySettings] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [showGoalsFinder, setShowGoalsFinder] = useState(false);
   const [simulationData, setSimulationData] = useState(null);
   const [showTasksWelcome, setShowTasksWelcome] = useState(
@@ -183,6 +207,8 @@ export default function TasksApp() {
   const { canInstall, canOfferApk, runInstall } = usePwaInstall();
 
   const fileInputRef = useRef(null);
+  const quickAddRef = useRef(null);
+  const searchRef = useRef(null);
   const toastTimerRef = useRef(null);
   const toastRef = useRef(null);
 
@@ -324,6 +350,9 @@ export default function TasksApp() {
   // Records waiting for a Drive write. Only meaningful on a device that has been
   // connected: a never-connected one has everything "pending" and nothing to wait for.
   // Re-read when sync state changes, not only when the tasks do: an upload landing clears ids without touching `tasks`.
+  const syncLabel = syncing
+    ? t('header.driveSyncing')
+    : syncError ? t('header.syncErrorBadge', 'Sync issue') : t('header.synced', 'Synced');
   const pendingCount = useMemo(
     () => (readDataOwner() ? countPending(MODE) : 0),
     [tasks, user, syncing, syncError], // eslint-disable-line react-hooks/exhaustive-deps
@@ -422,7 +451,7 @@ export default function TasksApp() {
   }, [clearSyncError, markSyncError, showToast, tt, pullTasksFromCloud, pullLabelsFromCloud]);
 
   useEffect(() => {
-    const handleVisibility = async () => {
+    const pullIfDue = async ({ quiet = false } = {}) => {
       const driveUser = userRef.current;
       // Skip the auto-pull while a previous write is known to have failed —
       // that write may still only exist locally, and overwriting local state
@@ -433,7 +462,7 @@ export default function TasksApp() {
         // Claimed now, not when the pull finishes: a second focus while this one
         // is still reading would otherwise start a second full read.
         lastPullAtRef.current = Date.now();
-        setSyncing(true);
+        if (!quiet) setSyncing(true);
         try {
           // Union-merge rather than overwrite: anything typed into this
           // tab since the last pull (e.g. while it was backgrounded) must
@@ -441,11 +470,17 @@ export default function TasksApp() {
           await pullTasksFromCloud(driveUser.uid);
           clearSyncError();
         } catch (e) { markSyncError(e); }
-        setSyncing(false);
+        if (!quiet) setSyncing(false);
       }
     };
+    const handleVisibility = () => pullIfDue();
     document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
+    // Two devices open side by side never change focus, so also look now and then.
+    const timer = setInterval(() => pullIfDue({ quiet: true }), BACKGROUND_PULL_MS);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      clearInterval(timer);
+    };
   }, [syncError, clearSyncError, markSyncError, pullTasksFromCloud]);
 
   const saveTasks = useCallback(async (newTasks) => {
@@ -477,6 +512,98 @@ export default function TasksApp() {
       } catch (e) { markSyncError(e); }
     }
   }, [user, clearSyncError, markSyncError]);
+
+  /** Write new or changed records to the list and to Drive. */
+  const commitTasks = useCallback((changed, removedIds = []) => {
+    const kept = tasksRef.current.filter((task) => !removedIds.includes(task.id));
+    const next = changed.reduce(mergeTaskIntoList, kept);
+    tasksRef.current = next;
+    setTasks(next);
+    const uid = userRef.current?.uid;
+    if (!uid) return;
+    Promise.all([
+      changed.length > 0 && batchSaveItems(uid, MODE, changed),
+      ...removedIds.map((id) => deleteItem(uid, MODE, id)),
+    ]).then(clearSyncError).catch(markSyncError);
+  }, [clearSyncError, markSyncError]);
+
+  /** Same, with a toast that can take the whole change back. */
+  const commitWithUndo = useCallback((changed, message) => {
+    if (changed.length === 0) return;
+    const before = new Map(tasksRef.current.map((task) => [task.id, task]));
+    const previous = changed.map(({ id }) => before.get(id)).filter(Boolean);
+    const addedIds = changed.map(({ id }) => id).filter((id) => !before.has(id));
+    commitTasks(changed);
+    showToast(message, {
+      label: tt('toast.undo', 'Undo'),
+      onUndo: () => commitTasks(previous, addedIds),
+    });
+  }, [commitTasks, showToast, tt]);
+
+  const changeStatus = useCallback((task, status) => {
+    const next = applyTaskStatusChange(task, status);
+    if (next.status === task.status) return next;
+    return { ...next, boardOrder: nextBoardOrder(tasksRef.current.filter((other) => other.status === next.status)) };
+  }, []);
+
+  const handleStatusChange = useCallback((id, status) => {
+    const task = tasksRef.current.find((candidate) => candidate.id === id);
+    if (!task || task.status === status) return;
+    const next = changeStatus(task, status);
+    const repeats = status === 'completed' && next.status !== 'completed';
+    const message = repeats
+      ? `${tt('toast.nextRound', 'Done! Next time:')} ${formatDate(next.dueDate, lang)}`
+      : `${safeStr(task.name)} — ${tt(`status.${next.status}`, next.status)}`;
+    commitWithUndo([next], message);
+  }, [changeStatus, commitWithUndo, lang, tt]);
+
+  const handleToggleComplete = useCallback((id) => {
+    const task = tasksRef.current.find((candidate) => candidate.id === id);
+    if (task) handleStatusChange(id, task.status === 'completed' ? 'active' : 'completed');
+  }, [handleStatusChange]);
+
+  const handlePostpone = useCallback((id, days) => {
+    const task = tasksRef.current.find((candidate) => candidate.id === id);
+    if (!task) return;
+    const now = new Date();
+    const dueDate = formatDateOnly(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+    // A hand-picked "Now" or "Today" would keep the task urgent on its old day.
+    commitWithUndo([{ ...task, dueDate, urgency: '', lastReminderKey: '' }], `${safeStr(task.name)} — ${formatDate(dueDate, lang)}`);
+  }, [commitWithUndo, lang]);
+
+  const handleQuickAdd = useCallback(({ name, dueDate, dueTime, priority, labelIds, newLabels }) => {
+    const created = newLabels.map((text, index) => ({
+      id: generateId(), text, color: LABEL_COLOR_PALETTE[(labelsRef.current.length + index) % LABEL_COLOR_PALETTE.length],
+    }));
+    if (created.length > 0) setLabels((current) => [...current, ...created]);
+    const initial = makeInitialTask();
+    const [first] = sortByBoardOrder(tasksRef.current.filter((task) => task.status === initial.status));
+    commitWithUndo([{
+      ...initial,
+      id: generateId(),
+      name,
+      dueDate,
+      dueTime,
+      priority: priority || initial.priority,
+      labelIds: [...labelIds, ...created.map((label) => label.id)],
+      // On top, where the person who just typed it can see it.
+      boardOrder: (sanitizeBoardOrder(first?.boardOrder) ?? BOARD_ORDER_GAP) - BOARD_ORDER_GAP,
+    }], tt('toast.added', 'Added.'));
+  }, [commitWithUndo, tt]);
+
+  const handleApplyAssistantActions = useCallback((actions) => {
+    const changed = applyAssistantActions(tasksRef.current, actions);
+    const known = new Map(tasksRef.current.map((task) => [task.id, task.status]));
+    let order = 0;
+    const placed = changed.map((task) => {
+      if (known.get(task.id) === task.status) return task;
+      const column = tasksRef.current.filter((other) => other.status === task.status);
+      const boardOrder = nextBoardOrder(column) + order * BOARD_ORDER_GAP;
+      order += 1;
+      return { ...task, boardOrder };
+    });
+    commitWithUndo(placed, tt('toast.assistantApplied', 'The assistant\'s changes are in.'));
+  }, [commitWithUndo, tt]);
 
   const handleSyncNow = useCallback(async () => {
     if (!user) return false;
@@ -583,8 +710,37 @@ export default function TasksApp() {
     window.location.reload();
   };
 
+  // What the form held when it opened, to tell an edited form from an untouched one.
+  const formBaselineRef = useRef('');
+  const formDataRef = useRef(formData);
+  useEffect(() => { formDataRef.current = formData; }, [formData]);
+  const isEditingRef = useRef(isEditing);
+  useEffect(() => { isEditingRef.current = isEditing; }, [isEditing]);
+
+  // Every way out of the form (Cancel, Back, Escape, another tab) comes through
+  // here, so typing is never lost without a way to get it back.
+  const leaveForm = useCallback(() => {
+    if (!isEditingRef.current) return;
+    isEditingRef.current = false;
+    setIsEditing(false);
+    const draft = formDataRef.current;
+    if (JSON.stringify(draft) === formBaselineRef.current) return;
+    showToast(tt('toast.discarded', 'Changes were not saved.'), {
+      label: tt('toast.keepEditing', 'Keep editing'),
+      onUndo: () => {
+        setFormData(draft);
+        setSelectedId(draft.id || null);
+        setActiveTab('list');
+        setIsEditing(true);
+      },
+    });
+  }, [showToast, tt]);
+
   const openNewForm = useCallback(() => {
-    setFormData(makeInitialTask());
+    const blank = makeInitialTask();
+    formBaselineRef.current = JSON.stringify(blank);
+    setFormData(blank);
+    setShowMoreOptions(false);
     setSelectedId(null);
     setIsEditing(true);
     setNewStepTitle('');
@@ -592,7 +748,10 @@ export default function TasksApp() {
   }, []);
 
   const openEditForm = useCallback((task) => {
-    setFormData({ ...task, steps: Array.isArray(task.steps) ? [...task.steps] : [] });
+    const copy = { ...task, steps: Array.isArray(task.steps) ? [...task.steps] : [] };
+    formBaselineRef.current = JSON.stringify(copy);
+    setFormData(copy);
+    setShowMoreOptions(usesMoreOptions(task));
     setIsEditing(true);
     setNewStepTitle('');
   }, []);
@@ -600,55 +759,69 @@ export default function TasksApp() {
   useEffect(() => {
     const handler = (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
-      if (e.key === 'n' || e.key === 'N') openNewForm();
-      if (e.key === 'Escape') { setSelectedId(null); setIsEditing(false); }
+      if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('[role="dialog"]')) return;
+      // By physical key: on a Hebrew layout the N key types "מ".
+      const focusOnly = (ref) => { e.preventDefault(); ref.current?.focus(); };
+      if (e.code === 'KeyN') { e.preventDefault(); openNewForm(); }
+      if (e.code === 'KeyQ') focusOnly(quickAddRef);
+      if (e.code === 'Slash') { setFiltersOpen(true); focusOnly(searchRef); }
+      if (e.key === 'Escape') { setSelectedId(null); leaveForm(); }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [openNewForm]);
+  }, [openNewForm, leaveForm]);
 
   // Browser back/forward support
   const navigateTo = useCallback((tab, taskId = null) => {
     setActiveTab(tab);
     if (taskId) {
       setSelectedId(taskId);
-      setIsEditing(false);
+      leaveForm();
     } else if (tab !== 'list') {
       setSelectedId(null);
-      setIsEditing(false);
+      leaveForm();
     }
     window.history.pushState({ tab, selectedId: taskId }, '');
-  }, []);
+  }, [leaveForm]);
 
   useEffect(() => {
     // The first entry has no state, so Back to it used to do nothing and the
     // next Back left the app. Give it one.
-    if (!window.history.state) window.history.replaceState({ tab: 'board', selectedId: null }, '');
+    if (!window.history.state) window.history.replaceState({ tab: initialView, selectedId: null }, '');
     const onPop = (e) => {
       // Overlays remove their own entries; that is not a move between views.
       if (consumeProgrammaticPop() || isOverlayState(e.state)) return;
       const view = e.state ?? {};
-      setActiveTab(view.tab || 'board');
+      setActiveTab(view.tab || initialView);
       setSelectedId(view.selectedId || null);
       setIsEditing(false);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, []);
+  }, [initialView]);
 
   // Back closes the open form, dialog or menu before it leaves the view.
-  const closeEditing = useCallback(() => setIsEditing(false), []);
   const closeTemplates = useCallback(() => setShowTemplates(false), []);
   const closeAISettings = useCallback(() => setShowAISettings(false), []);
   const closeChat = useCallback(() => setChatOpen(false), []);
   const closeGoalsFinder = useCallback(() => setShowGoalsFinder(false), []);
   const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
-  useBackClose(isEditing, closeEditing, 'editing');
+  const closeSimulation = useCallback(() => setSimulationData(null), []);
+  const closeDisplaySettings = useCallback(() => setShowDisplaySettings(false), []);
+  // Closing the menu steps back over its history entry. Whatever it opens pushes
+  // an entry of its own, so it waits for that step or the step would close it.
+  const openFromMenu = (action) => {
+    window.addEventListener('popstate', () => action(), { once: true });
+    setMobileMenuOpen(false);
+  };
+  const openChat = (prompt = '') => { setChatPrompt(prompt); setChatOpen(true); };
+  useBackClose(isEditing, leaveForm, 'editing');
   useBackClose(showTemplates, closeTemplates, 'templates');
   useBackClose(showAISettings, closeAISettings, 'ai-settings');
   useBackClose(chatOpen, closeChat, 'chat');
   useBackClose(showGoalsFinder, closeGoalsFinder, 'goals-finder');
   useBackClose(mobileMenuOpen, closeMobileMenu, 'mobile-menu');
+  useBackClose(showDisplaySettings, closeDisplaySettings, 'display-settings');
 
   const isSavingRef = useRef(false);
   const handleSave = async () => {
@@ -705,22 +878,16 @@ export default function TasksApp() {
     } : undefined);
   };
 
-  const handleStepStatusToggle = useCallback(async (taskId, stepId) => {
-    setTasks(prev => {
-      const updated = prev.map(task => {
-        if (task.id !== taskId) return task;
-        const steps = (task.steps || []).map(s =>
-          s.id === stepId ? { ...s, status: cycleStepStatus(s.status) } : s
-        );
-        return { ...task, steps };
-      });
-      const task = updated.find(t => t.id === taskId);
-      if (task && user) {
-        updateItem(user.uid, MODE, task).then(clearSyncError).catch(markSyncError);
-      }
-      return updated;
-    });
-  }, [user, clearSyncError, markSyncError]);
+  const handleStepStatusToggle = useCallback((taskId, stepId) => {
+    const task = tasksRef.current.find((candidate) => candidate.id === taskId);
+    if (!task) return;
+    commitTasks([{
+      ...task,
+      steps: (task.steps || []).map((step) => (
+        step.id === stepId ? { ...step, status: cycleStepStatus(step.status) } : step
+      )),
+    }]);
+  }, [commitTasks]);
 
   const handleFormStepToggle = (stepId) => {
     setFormData(prev => ({
@@ -1087,6 +1254,14 @@ Rules:
     return result;
   }, [tasks, statusFilter, labelFilter, typeFilter, searchQuery, sortMode, effortTiers]);
 
+  const hasFilters = statusFilter !== 'all' || labelFilter !== 'all' || typeFilter !== 'all' || Boolean(searchQuery.trim());
+  const clearFilters = () => {
+    setStatusFilter('all');
+    setLabelFilter('all');
+    setTypeFilter('all');
+    setSearchQuery('');
+  };
+
   const stats = useMemo(() => {
     const total = tasks.length;
     const active = tasks.filter(t => t.status === 'active').length;
@@ -1178,7 +1353,10 @@ Rules:
         <div className="flex-1 overflow-y-auto p-3 sm:p-4 bg-slate-50 min-h-0 flex flex-col">
           <div className="flex items-center justify-center flex-1 min-h-[200px]">
             <div className="text-center max-w-sm px-4">
-              <p className="text-sm text-gray-500">{tt('board.noResults', 'No tasks match your filters.')}</p>
+              <p className="text-sm text-gray-500 mb-3">{tt('board.noResults', 'No tasks match your filters.')}</p>
+              <button type="button" onClick={clearFilters} className="min-h-[40px] px-4 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-emerald-700">
+                {tt('list.clearFilters', 'Clear filters')}
+              </button>
             </div>
           </div>
         </div>
@@ -1195,7 +1373,9 @@ Rules:
         onBoardDragEnd={handleBoardDragEnd}
         renderProgressBar={renderProgressBar}
         tiers={effortTiers}
-        isRTL={isRTL}
+        hiddenColumns={viewPrefs.hiddenColumns}
+        compact={viewPrefs.compactCards}
+        onToggleComplete={handleToggleComplete}
       />
     );
   };
@@ -1272,6 +1452,8 @@ Rules:
             </div>
           )}
           {editable && (
+            <details className="mt-1.5">
+              <summary className="text-xs text-gray-500 cursor-pointer py-1">{tt('form.stepMore', 'Size and labels')}</summary>
             <div className="mt-1.5">
               <EffortPicker
                 label={tt('form.stepEffort', 'Step size')}
@@ -1286,13 +1468,6 @@ Rules:
                 noneLabel={tt('effort.none', 'No estimate')}
               />
             </div>
-          )}
-          {!editable && (
-            <div className="mt-0.5">
-              <EffortChip effort={step.effort?.value ? step.effort : step.duration} tt={tt} tiers={effortTiers} />
-            </div>
-          )}
-          {editable && (
             <div className="mt-1.5">
               <LabelPicker
                 labels={labels}
@@ -1307,6 +1482,12 @@ Rules:
                 t={tt}
                 compact
               />
+            </div>
+            </details>
+          )}
+          {!editable && (
+            <div className="mt-0.5">
+              <EffortChip effort={step.effort?.value ? step.effort : step.duration} tt={tt} tiers={effortTiers} />
             </div>
           )}
           {!editable && (step.labelIds || []).length > 0 && (
@@ -1335,7 +1516,7 @@ Rules:
     if (isEditing) {
       const steps = formData.steps || [];
       return (
-        <div className="flex-1 overflow-y-auto p-3 sm:p-5 pb-20 custom-scrollbar">
+        <div className="flex-1 overflow-y-auto px-3 sm:px-5 pt-3 sm:pt-5 custom-scrollbar">
           <div className="max-w-3xl mx-auto">
           <div className="flex items-center justify-between mb-4 sm:mb-5">
             <h2 className="text-base sm:text-lg font-bold text-gray-800">
@@ -1343,7 +1524,7 @@ Rules:
             </h2>
             <button
               type="button"
-              onClick={() => { setIsEditing(false); if (!formData.id) setSelectedId(null); }}
+              onClick={leaveForm}
               className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors text-sm font-semibold"
               title={tt('form.cancel', 'Cancel')}
               aria-label={tt('form.cancel', 'Cancel')}
@@ -1354,10 +1535,11 @@ Rules:
           </div>
           <div className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+              <label htmlFor="task-form-name" className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
                 {tt('form.taskName', 'Task Name *')}
               </label>
               <input
+                id="task-form-name"
                 value={safeStr(formData.name)}
                 maxLength={MAX_TITLE_LEN}
                 onChange={e => setFormData(prev => ({ ...prev, name: e.target.value }))}
@@ -1366,75 +1548,6 @@ Rules:
                 autoFocus
               />
             </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
-                  {tt('form.status', 'Status')}
-                </label>
-                <select
-                  value={formData.status}
-                  onChange={e => setFormData(prev => ({ ...prev, status: e.target.value }))}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-400 text-sm"
-                >
-                  {STATUSES_TASKS.map(s => (
-                    <option key={s.id} value={s.id}>{tt(`status.${s.id}`, s.id)}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
-                  {tt('form.priority', 'Priority')}
-                </label>
-                <select
-                  value={formData.priority}
-                  onChange={e => setFormData(prev => ({ ...prev, priority: e.target.value }))}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-400 text-sm"
-                >
-                  {['high', 'medium', 'low'].map(p => (
-                    <option key={p} value={p}>{t(`priority.${p}`, p)}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <TypePicker
-              label={tt('form.type', 'Type')}
-              value={formData.type}
-              onChange={next => setFormData(prev => ({ ...prev, type: next }))}
-              tt={tt}
-            />
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
-                  {tt('form.impact', 'Impact')}
-                </label>
-                <select
-                  value={formData.impact || 'medium'}
-                  onChange={e => setFormData(prev => ({ ...prev, impact: e.target.value }))}
-                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-400 text-sm"
-                >
-                  {IMPACT_LEVELS.map(level => (
-                    <option key={level} value={level}>{tt(`impact.${level}`, level)}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex items-end">
-                <p className="text-xs text-gray-400 pb-2.5">
-                  {tt('form.impactHint', 'How much does finishing this actually move things?')}
-                </p>
-              </div>
-            </div>
-
-            <EffortPicker
-              label={tt('form.effort', 'Effort')}
-              value={formData.effort}
-              onChange={next => setFormData(prev => ({ ...prev, effort: next }))}
-              tiers={effortTiers}
-              tt={tt}
-              noneLabel={tt('effort.none', 'No estimate')}
-            />
 
             <div>
               <span className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
@@ -1459,7 +1572,7 @@ Rules:
                       })}
                       className={`text-xs px-2.5 py-1.5 rounded-full border font-medium transition-colors min-h-[34px] ${
                         selected
-                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          ? 'bg-emerald-700 text-white border-emerald-700'
                           : 'bg-white text-gray-600 border-gray-200 hover:border-emerald-400'
                       }`}
                     >
@@ -1500,17 +1613,43 @@ Rules:
               </div>
             </div>
 
-            <RoutineReminderFields
-              formData={formData}
-              setFormData={setFormData}
-              tt={tt}
-              onReminderEnable={handleReminderEnable}
-            />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="task-form-status" className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+                  {tt('form.status', 'Status')}
+                </label>
+                <select
+                id="task-form-status"
+                  value={formData.status}
+                  onChange={e => setFormData(prev => ({ ...prev, status: e.target.value }))}
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-400 text-sm"
+                >
+                  {STATUSES_TASKS.map(s => (
+                    <option key={s.id} value={s.id}>{tt(`status.${s.id}`, s.id)}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="task-form-priority" className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+                  {tt('form.priority', 'Priority')}
+                </label>
+                <select
+                id="task-form-priority"
+                  value={formData.priority}
+                  onChange={e => setFormData(prev => ({ ...prev, priority: e.target.value }))}
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-400 text-sm"
+                >
+                  {['high', 'medium', 'low'].map(p => (
+                    <option key={p} value={p}>{t(`priority.${p}`, p)}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
+              <span className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
                 {tt('form.labels', 'Labels')}
-              </label>
+              </span>
               <LabelPicker
                 labels={labels}
                 selectedIds={formData.labelIds || []}
@@ -1526,21 +1665,11 @@ Rules:
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
-                {tt('form.cardColor', 'Card Color')}
-              </label>
-              <CardColorPicker
-                value={formData.cardColor || ''}
-                onChange={(color) => setFormData(prev => ({ ...prev, cardColor: color }))}
-                noneLabel={tt('form.cardColorNone', 'None')}
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+              <label htmlFor="task-form-description" className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
                 {tt('form.description', 'Description')}
               </label>
               <textarea
+                id="task-form-description"
                 value={safeStr(formData.description)}
                 maxLength={MAX_LONG_TEXT_LEN}
                 onChange={e => setFormData(prev => ({ ...prev, description: e.target.value }))}
@@ -1551,9 +1680,9 @@ Rules:
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
+              <span className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
                 {tt('form.steps', 'Steps')} ({steps.length})
-              </label>
+              </span>
               <div className="space-y-2 mb-3">
                 {steps.length === 0 && (
                   <p className="text-sm text-gray-400 italic py-2">{tt('form.noSteps', 'No steps yet.')}</p>
@@ -1567,9 +1696,12 @@ Rules:
                   onChange={e => setNewStepTitle(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleAddStep(); } }}
                   placeholder={tt('form.addStepPlaceholder', 'Describe the step...')}
+                  aria-label={tt('form.addStepPlaceholder', 'Describe the step...')}
                   className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-400"
                 />
                 <button
+                  type="button"
+                  aria-label={tt('form.addStep', 'Add step')}
                   onClick={handleAddStep}
                   className="px-3 py-2 bg-emerald-100 text-emerald-700 rounded-xl hover:bg-emerald-200 transition-colors"
                 >
@@ -1578,11 +1710,84 @@ Rules:
               </div>
             </div>
 
+            <div className="border border-gray-200 rounded-xl">
+              <button
+                type="button"
+                aria-expanded={showMoreOptions}
+                onClick={() => setShowMoreOptions((open) => !open)}
+                className="w-full min-h-[44px] px-4 flex items-center justify-between gap-2 text-sm font-semibold text-gray-700"
+              >
+                {tt('form.moreOptions', 'More options')}
+                <span className="flex items-center gap-2 text-xs font-normal text-gray-500">
+                  <span className="hidden sm:inline">{tt('form.moreOptionsHint', 'repeat, reminder, effort, type, color, notes')}</span>
+                  <ChevronDown size={16} aria-hidden className={`transition-transform ${showMoreOptions ? 'rotate-180' : ''}`} />
+                </span>
+              </button>
+              {showMoreOptions && (
+                <div className="p-4 pt-1 space-y-4">
+            <RoutineReminderFields
+              formData={formData}
+              setFormData={setFormData}
+              tt={tt}
+              onReminderEnable={handleReminderEnable}
+            />
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="task-form-impact" className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+                  {tt('form.impact', 'Impact')}
+                </label>
+                <select
+                id="task-form-impact"
+                  value={formData.impact || 'medium'}
+                  onChange={e => setFormData(prev => ({ ...prev, impact: e.target.value }))}
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-400 text-sm"
+                >
+                  {IMPACT_LEVELS.map(level => (
+                    <option key={level} value={level}>{tt(`impact.${level}`, level)}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-end">
+                <p className="text-xs text-gray-400 pb-2.5">
+                  {tt('form.impactHint', 'How much does finishing this actually move things?')}
+                </p>
+              </div>
+            </div>
+
+            <EffortPicker
+              label={tt('form.effort', 'Effort')}
+              value={formData.effort}
+              onChange={next => setFormData(prev => ({ ...prev, effort: next }))}
+              tiers={effortTiers}
+              tt={tt}
+              noneLabel={tt('effort.none', 'No estimate')}
+            />
+
+            <TypePicker
+              label={tt('form.type', 'Type')}
+              value={formData.type}
+              onChange={next => setFormData(prev => ({ ...prev, type: next }))}
+              tt={tt}
+            />
+
             <div>
-              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
+              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
+                {tt('form.cardColor', 'Card Color')}
+              </label>
+              <CardColorPicker
+                value={formData.cardColor || ''}
+                onChange={(color) => setFormData(prev => ({ ...prev, cardColor: color }))}
+                noneLabel={tt('form.cardColorNone', 'None')}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="task-form-notes" className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">
                 {tt('form.notes', 'Notes')}
               </label>
               <textarea
+                id="task-form-notes"
                 value={safeStr(formData.notes)}
                 maxLength={MAX_LONG_TEXT_LEN}
                 onChange={e => setFormData(prev => ({ ...prev, notes: e.target.value }))}
@@ -1592,7 +1797,11 @@ Rules:
               />
             </div>
 
-            <div className={`flex gap-3 pt-2 ${isRTL ? 'flex-row-reverse' : ''}`}>
+                </div>
+              )}
+            </div>
+
+            <div className="sticky bottom-0 -mx-3 sm:mx-0 px-3 sm:px-0 py-3 bg-slate-50 flex gap-3 z-10">
               <button
                 onClick={handleSave}
                 className="flex-1 bg-emerald-700 text-white py-2.5 rounded-xl font-semibold hover:bg-emerald-800 transition-colors text-sm"
@@ -1600,7 +1809,7 @@ Rules:
                 {tt('form.save', 'Save Changes')}
               </button>
               <button
-                onClick={() => { setIsEditing(false); if (!selectedTask) setSelectedId(null); }}
+                onClick={leaveForm}
                 className="px-4 py-2.5 border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 transition-colors text-sm"
               >
                 {tt('form.cancel', 'Cancel')}
@@ -1631,15 +1840,28 @@ Rules:
 
     return (
       <div className="flex-1 overflow-y-auto p-3 sm:p-5 custom-scrollbar">
-        <div className="flex items-start justify-between gap-2 sm:gap-3 mb-3 sm:mb-4">
+        <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-3 mb-3 sm:mb-4">
+          <div className="pt-1">
+            <CompleteButton
+              done={task.status === 'completed'}
+              taskName={safeStr(task.name)}
+              onToggle={() => handleToggleComplete(task.id)}
+              tt={tt}
+            />
+          </div>
           <div className="flex-1 min-w-0">
             <h2 className="text-lg sm:text-xl font-bold text-gray-800 leading-tight">{safeStr(task.name)}</h2>
             <div className="flex flex-wrap items-center gap-2 mt-2">
-              {statusDef && (
-                <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${statusDef.color}`}>
-                  {tt(`status.${task.status}`, task.status)}
-                </span>
-              )}
+              <select
+                value={task.status}
+                onChange={(e) => handleStatusChange(task.id, e.target.value)}
+                aria-label={tt('form.status', 'Status')}
+                className={`px-2.5 py-1 rounded-full text-xs font-bold border cursor-pointer ${statusDef?.color ?? ''}`}
+              >
+                {STATUSES_TASKS.map((option) => (
+                  <option key={option.id} value={option.id} className="bg-white text-gray-800">{tt(`status.${option.id}`, option.id)}</option>
+                ))}
+              </select>
               {task.priority && (
                 <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${PRIORITY_COLORS[task.priority]}`}>
                   {t(`priority.${task.priority}`, task.priority)}
@@ -1711,7 +1933,9 @@ Rules:
             </button>
             <button
               onClick={() => handleDelete(task.id)}
-              className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+              aria-label={tt('detail.deleteTask', 'Delete task')}
+              title={tt('detail.deleteTask', 'Delete task')}
+              className="p-2 text-gray-500 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
             >
               <Trash2 size={15} />
             </button>
@@ -1753,7 +1977,16 @@ Rules:
             {tt('form.steps', 'Steps')} ({steps.length})
           </h3>
           {steps.length === 0 ? (
-            <p className="text-sm text-gray-400 italic py-2">{tt('detail.noSteps', 'No steps. Click "Edit Details" to add.')}</p>
+            <div className="py-2 space-y-2">
+              <p className="text-sm text-gray-500">{tt('detail.noSteps', 'No steps. Click "Edit Details" to add.')}</p>
+              <button
+                type="button"
+                onClick={() => openChat(t('chat.prompts.breakDown', 'Break this task into steps'))}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3 rounded-xl bg-emerald-100 text-emerald-800 text-sm font-semibold hover:bg-emerald-200"
+              >
+                <Sparkles size={14} aria-hidden /> {tt('detail.breakDown', 'Break it into steps with AI')}
+              </button>
+            </div>
           ) : (
             <div className="space-y-2">
               {steps.map(step => renderStepRow(step, false, task.id))}
@@ -1779,7 +2012,7 @@ Rules:
     return (
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <div className={`w-full md:w-72 shrink-0 flex flex-col border-gray-200 ${isRTL ? 'border-l' : 'border-r'} bg-white ${showDetailOnMobile ? 'hidden md:flex' : 'flex'}`}>
-          <div className="p-2 sm:p-3 border-b border-gray-100 space-y-2">
+          <div className="p-2 sm:p-3 border-b border-gray-100 grid grid-cols-2 md:grid-cols-1 gap-2 [&>:first-child]:col-span-full">
             <div className="relative">
               <Search size={14} className={`absolute ${isRTL ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 text-gray-400`} />
               <input
@@ -1792,6 +2025,7 @@ Rules:
             <select
               value={statusFilter}
               onChange={e => setStatusFilter(e.target.value)}
+              aria-label={tt('form.status', 'Status')}
               className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-600 focus:outline-none focus:ring-2 focus:ring-emerald-400"
             >
               <option value="all">{tt('list.allStatuses', 'All Statuses')}</option>
@@ -1813,6 +2047,7 @@ Rules:
             <select
               value={typeFilter}
               onChange={e => setTypeFilter(e.target.value)}
+              aria-label={tt('form.type', 'Type')}
               className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-600 focus:outline-none focus:ring-2 focus:ring-emerald-400"
             >
               <option value="all">{tt('list.allTypes', 'All Types')}</option>
@@ -1825,6 +2060,7 @@ Rules:
               <select
                 value={labelFilter}
                 onChange={e => setLabelFilter(e.target.value)}
+                aria-label={tt('form.labels', 'Labels')}
                 className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-600 focus:outline-none focus:ring-2 focus:ring-emerald-400"
               >
                 <option value="all">{tt('list.allLabels', 'All Labels')}</option>
@@ -1832,6 +2068,11 @@ Rules:
                   <option key={l.id} value={l.id}>{l.text}</option>
                 ))}
               </select>
+            )}
+            {hasFilters && (
+              <button type="button" onClick={clearFilters} className="w-full min-h-[36px] text-sm font-semibold text-emerald-700 hover:bg-emerald-50 rounded-lg">
+                {tt('list.clearFilters', 'Clear filters')}
+              </button>
             )}
           </div>
           <div className="flex-1 overflow-y-auto custom-scrollbar">
@@ -1852,7 +2093,7 @@ Rules:
                       key={task.id}
                       onClick={() => navigateTo('list', task.id)}
                       style={task.cardColor ? { backgroundColor: task.cardColor } : undefined}
-                      className={`w-full text-left px-3 sm:px-4 py-3 min-h-[52px] border-b border-gray-50 transition-colors ${isRTL ? 'border-r-4' : 'border-l-4'} ${getBandStyle(priority.band).stripe} ${task.cardColor ? '' : 'hover:bg-emerald-50 active:bg-emerald-100'} ${isSelected ? 'ring-2 ring-inset ring-emerald-500' : ''} ${isSelected && !task.cardColor ? 'bg-emerald-50' : ''}`}
+                      className={`w-full text-start px-3 sm:px-4 py-3 min-h-[52px] border-b border-gray-50 transition-colors border-s-4 ${getBandStyle(priority.band).stripe} ${task.cardColor ? 'theme-light' : 'hover:bg-emerald-50 active:bg-emerald-100'} ${isSelected ? 'ring-2 ring-inset ring-emerald-500' : ''} ${isSelected && !task.cardColor ? 'bg-emerald-50' : ''}`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <p className="font-semibold text-gray-800 text-xs sm:text-sm truncate flex-1">{safeStr(task.name)}</p>
@@ -1906,7 +2147,7 @@ Rules:
             <div className="md:hidden sticky top-0 bg-white/90 backdrop-blur-sm p-2.5 border-b border-gray-200 z-10 shrink-0">
               <button
                 type="button"
-                onClick={() => { setSelectedId(null); setIsEditing(false); }}
+                onClick={() => { setSelectedId(null); leaveForm(); }}
                 className="flex items-center gap-2 text-emerald-700 font-bold text-sm"
               >
                 <BackArrow size={18} /> {tt('list.backToList', 'Back to List')}
@@ -1920,7 +2161,7 @@ Rules:
   };
 
   const renderStats = () => (
-    <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-slate-50 min-h-0 custom-scrollbar">
+    <div tabIndex={0} role="region" aria-label={viewLabels[activeTab]} className="flex-1 overflow-y-auto p-3 sm:p-6 bg-slate-50 min-h-0 custom-scrollbar">
       <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6">
         <h2 className="text-xl sm:text-2xl font-bold text-gray-800 flex items-center gap-2">
           <BarChart2 className="text-emerald-600" /> {tt('stats.title', 'Statistics')}
@@ -2017,7 +2258,7 @@ Rules:
   );
 
   const renderTimeline = () => (
-    <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-slate-50 min-h-0 custom-scrollbar">
+    <div tabIndex={0} role="region" aria-label={viewLabels[activeTab]} className="flex-1 overflow-y-auto p-3 sm:p-6 bg-slate-50 min-h-0 custom-scrollbar">
       <div className="max-w-3xl mx-auto">
         <h2 className="text-2xl font-bold text-gray-800 mb-8 flex items-center gap-2">
           <Activity className="text-emerald-600" /> {t('timeline.title')}
@@ -2032,7 +2273,7 @@ Rules:
                 <button
                   type="button"
                   onClick={() => navigateTo('list', event.parentId)}
-                  className={`w-full text-left bg-white p-5 rounded-xl shadow-sm border hover:shadow-md transition-shadow ${event.overdue ? 'border-red-200' : 'border-gray-100'}`}
+                  className={`w-full text-start bg-white p-5 rounded-xl shadow-sm border hover:shadow-md transition-shadow ${event.overdue ? 'border-red-200' : 'border-gray-100'}`}
                 >
                   <div className="flex justify-between items-start mb-2 gap-2">
                     <span className={`px-2 py-1 text-xs font-bold rounded-md ${event.isStep ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'}`}>
@@ -2066,21 +2307,27 @@ Rules:
     </div>
   );
 
-  const TABS = [
-    { id: 'board', icon: Layout, label: t('tabs.board', 'Board') },
-    { id: 'list', icon: List, label: t('tabs.list', 'List & Edit') },
-    { id: 'priority', icon: Zap, label: t('tabs.priority', 'Priority') },
-    { id: 'type', icon: Tag, label: t('tabs.type', 'By Type') },
-    { id: 'timeline', icon: Activity, label: t('tabs.timeline', 'Timeline') },
-    { id: 'calendar', icon: Calendar, label: t('tabs.calendar', 'Calendar') },
-    { id: 'stats', icon: BarChart2, label: t('tabs.stats', 'Statistics') },
-  ];
+  const VIEWS = {
+    board: { icon: Layout, label: t('tabs.board', 'Board') },
+    today: { icon: Sun, label: t('tabs.today', 'My Day') },
+    list: { icon: List, label: t('tabs.list', 'List & Edit') },
+    priority: { icon: Zap, label: t('tabs.priority', 'Priority') },
+    type: { icon: Tag, label: t('tabs.type', 'By Type') },
+    timeline: { icon: Activity, label: t('tabs.timeline', 'Timeline') },
+    calendar: { icon: Calendar, label: t('tabs.calendar', 'Calendar') },
+    stats: { icon: BarChart2, label: t('tabs.stats', 'Statistics') },
+  };
+  const visibleViews = getVisibleViews(viewPrefs);
+  const viewLabels = Object.fromEntries(Object.entries(VIEWS).map(([id, view]) => [id, view.label]));
+  const contextTasks = viewPrefs.assistantSeesTasks ? tasks : [selectedTask].filter(Boolean);
+  const showQuickAdd = ['board', 'today'].includes(activeTab) || (activeTab === 'list' && !isEditing && !selectedId);
+  const showFilterBar = activeTab === 'board' && (filtersOpen || hasFilters);
 
   return (
     <div className="flex flex-col h-dvh bg-white" dir={isRTL ? 'rtl' : 'ltr'}>
       {/* Header */}
-      <header className={`bg-gradient-to-r ${isRTL ? 'from-emerald-700 to-green-600' : 'from-green-600 to-emerald-700'} text-white shadow-md flex-shrink-0`}>
-        <div className="px-3 sm:px-6 py-3 sm:py-4 flex flex-col gap-3">
+      <header className={`theme-light bg-gradient-to-r ${isRTL ? 'from-emerald-700 to-green-600' : 'from-green-600 to-emerald-700'} text-white shadow-md flex-shrink-0`}>
+        <div className="px-3 sm:px-6 py-2 sm:py-3 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
               <div className="bg-white/20 p-1.5 sm:p-2 rounded-lg backdrop-blur-sm shrink-0">
@@ -2089,27 +2336,27 @@ Rules:
               <div className="min-w-0">
                 <h1 className="text-sm sm:text-xl font-bold tracking-tight leading-tight">
                   {tt('header.title', 'KanDOne')}
-                  {tasks.length > 0 && (
-                    <span
-                      className={`text-xs px-2 py-0.5 rounded-full flex items-center gap-1 transition-all ${
-                        localStorageError
-                          ? 'bg-red-500/60 text-red-50'
-                          : isSaved ? 'bg-green-500/20 text-green-100' : 'bg-yellow-500/50 text-yellow-50'
-                      }`}
-                      title={localStorageError
-                        ? tt('header.notSavedTooltip', 'Your browser storage is full or unavailable — changes are not being saved. Export a backup now.')
-                        : undefined}
-                    >
-                      {localStorageError
-                        ? <AlertCircle size={12} />
-                        : isSaved ? <CheckCircle size={12} /> : <Clock size={12} />}
-                      {localStorageError
-                        ? tt('header.notSaved', 'Not saved!')
-                        : isSaved ? tt('header.savedInBrowser', 'Saved') : tt('header.saving', 'Saving...')}
-                    </span>
-                  )}
                 </h1>
-                <p className="text-green-100 text-xs sm:text-sm truncate hidden sm:block">{tt('header.subtitle', 'Manage your tasks and track progress')}</p>
+                {tasks.length > 0 && (
+                  <span
+                    className={`text-xs px-2 py-0.5 rounded-full flex w-fit items-center gap-1 transition-all ${
+                      localStorageError
+                        ? 'bg-red-500/60 text-red-50'
+                        : isSaved ? 'bg-green-500/20 text-green-100' : 'bg-yellow-500/50 text-yellow-50'
+                    }`}
+                    title={localStorageError
+                      ? tt('header.notSavedTooltip', 'Your browser storage is full or unavailable — changes are not being saved. Export a backup now.')
+                      : undefined}
+                  >
+                    {localStorageError
+                      ? <AlertCircle size={12} />
+                      : isSaved ? <CheckCircle size={12} /> : <Clock size={12} />}
+                    {localStorageError
+                      ? tt('header.notSaved', 'Not saved!')
+                      : isSaved ? tt('header.savedInBrowser', 'Saved') : tt('header.saving', 'Saving...')}
+                  </span>
+                )}
+                <p className="text-green-100 text-xs sm:text-sm truncate hidden lg:block">{tt('header.subtitle', 'Your tasks, your way')}</p>
               </div>
             </div>
 
@@ -2148,44 +2395,24 @@ Rules:
                 {pendingCount > 0 && <span className="shrink-0 rounded-full bg-white/25 px-1.5 text-xs" title={t('header.pendingChanges', 'Waiting to sync: {{count}}', { count: pendingCount })}>{pendingCount}</span>}
               </button>
             ) : user ? (
-              <>
                 <button
-                  onClick={handleSignOut}
-                  title={syncError ? t('header.syncErrorTooltip', 'Last cloud sync failed — click "Sync Now" to retry. (This signs out.)') : user.email}
+                  type="button"
+                  onClick={handleSyncNow}
+                  disabled={syncing}
+                  title={syncError ? t('header.syncNowRetry', 'Retry sync') : `${t('header.syncNow')} · ${user.email}`}
+                  aria-label={`${syncLabel} — ${syncError ? t('header.syncNowRetry', 'Retry sync') : t('header.syncNow')}`}
                   className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-bold transition-colors border min-h-[44px] touch-manipulation ${
-                    syncing
-                      ? 'bg-yellow-500/20 border-yellow-400/30 text-yellow-100'
-                      : syncError
-                        ? 'bg-red-500/20 border-red-400/40 text-red-100'
-                        : 'bg-green-500/20 border-green-400/30 text-green-100 hover:bg-red-500/20 hover:border-red-400/30 hover:text-red-100'
+                    syncError && !syncing
+                      ? 'bg-red-800 border-red-400/60 text-white'
+                      : 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
                   }`}
                 >
                   {syncError && !syncing
                     ? <AlertCircle size={16} />
-                    : <Cloud size={16} className={syncing ? 'animate-pulse' : ''} />}
-                  <span className="hidden sm:inline shrink-0 max-w-[5rem] truncate sm:max-w-none">
-                    {syncing
-                      ? t('header.driveSyncing')
-                      : syncError
-                        ? t('header.syncErrorBadge', 'Sync issue')
-                        : user.displayName?.split(' ')[0] || t('header.driveOn')}
-                  </span>
+                    : syncing ? <RefreshCw size={16} className="animate-spin" /> : <Cloud size={16} />}
+                  <span className="hidden sm:inline shrink-0">{syncLabel}</span>
                   {syncError && pendingCount > 0 && <span className="shrink-0 rounded-full bg-white/25 px-1.5 text-xs" title={t('header.pendingChanges', 'Waiting to sync: {{count}}', { count: pendingCount })}>{pendingCount}</span>}
                 </button>
-                <button
-                  onClick={handleSyncNow}
-                  disabled={syncing}
-                  title={syncError ? t('header.syncNowRetry', 'Retry sync') : t('header.syncNow')}
-                  className={`hidden md:flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-bold border transition-colors min-h-[44px] touch-manipulation disabled:opacity-50 ${
-                    syncError
-                      ? 'bg-red-500/20 hover:bg-red-500/30 border-red-400/40 text-red-100'
-                      : 'bg-white/10 hover:bg-white/20 border-white/20 text-blue-100'
-                  }`}
-                >
-                  <RefreshCw size={16} className={syncing ? 'animate-spin' : ''} />
-                  <span className="shrink-0">{syncError ? t('header.syncNowRetry', 'Retry sync') : t('header.syncNow')}</span>
-                </button>
-              </>
             ) : sessionRestorable ? (
               // A persisted session exists but the SDK hasn't confirmed it yet.
               // Showing "Connect Drive" here reads as "you are offline" and is
@@ -2280,7 +2507,7 @@ Rules:
                 title={t('templates.titleTasks', 'Task Planning Prompts')}
                 className="p-2 hover:bg-white/20 rounded text-white transition-colors"
               >
-                📚
+                <BookOpen size={18} aria-hidden />
               </button>
               <button
                 onClick={() => setShowGoalsFinder(true)}
@@ -2288,7 +2515,16 @@ Rules:
                 aria-label={t('ai.goalsAndTasks', 'Goals & Tasks')}
                 className="p-2 hover:bg-white/20 rounded text-white transition-colors"
               >
-                🎯
+                <Target size={18} aria-hidden />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowDisplaySettings(true)}
+                title={tt('display.title', 'Make it yours')}
+                aria-label={tt('display.title', 'Make it yours')}
+                className="p-2 hover:bg-white/20 rounded text-white transition-colors"
+              >
+                <SlidersHorizontal size={18} />
               </button>
               <button
                 onClick={() => setShowAISettings(true)}
@@ -2305,119 +2541,120 @@ Rules:
                 aria-label={tt('board.viewTutorial', 'Quick Tour')}
                 className="p-2 hover:bg-white/20 rounded text-white transition-colors"
               >
-                💡
+                <Lightbulb size={18} aria-hidden />
               </button>
             </div>
 
-            {/* Mobile overflow menu */}
-            <div className="md:hidden relative">
-              <button
-                onClick={() => setMobileMenuOpen(o => !o)}
-                aria-label={t('header.moreMenu', 'More options')}
-                aria-expanded={mobileMenuOpen}
-                className="p-2 bg-white/10 hover:bg-white/20 active:bg-white/30 rounded-lg text-white transition-colors min-h-[40px] min-w-[40px] flex items-center justify-center"
-              >
-                <MoreVertical size={20} />
-              </button>
-              {mobileMenuOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setMobileMenuOpen(false)} />
-                  <div className={`absolute ${isRTL ? 'left-0' : 'right-0'} top-full mt-1 bg-white rounded-xl shadow-xl border border-gray-100 z-50 min-w-[200px] py-2`}>
-                    <div className="px-3 py-2 border-b border-gray-100">
-                      <div className="flex items-center gap-1.5">
-                        <Languages size={14} className="text-gray-400" />
-                        <select
-                          value={i18n.language}
-                          onChange={e => { i18n.changeLanguage(e.target.value); localStorage.setItem('appLanguage', e.target.value); setMobileMenuOpen(false); }}
-                          aria-label={t('header.language', 'Language')}
-                          className="text-gray-700 text-sm font-bold border-none outline-none cursor-pointer bg-transparent flex-1"
-                        >
-                          <option value="en">English</option>
-                          <option value="he">עברית</option>
-                          <option value="fr">Français</option>
-                        </select>
-                      </div>
-                    </div>
-                    {user && (
-                      <button onClick={() => { handleSyncNow(); setMobileMenuOpen(false); }} disabled={syncing} className={`w-full flex items-center gap-3 px-4 py-3 text-sm hover:bg-gray-50 active:bg-gray-100 disabled:opacity-50 ${syncError ? 'text-red-600 font-semibold' : 'text-gray-700'}`}>
-                        {syncError
-                          ? <AlertCircle size={16} className="text-red-500" />
-                          : <RefreshCw size={16} className={`text-blue-500 ${syncing ? 'animate-spin' : ''}`} />}
-                        {syncError ? t('header.syncNowRetry', 'Retry sync') : t('header.syncNow')}
-                      </button>
-                    )}
-                    <button onClick={() => { handleExport(); setMobileMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 active:bg-gray-100">
-                      <Download size={16} className="text-green-600" /> {t('header.downloadTooltip')}
-                    </button>
-                    <label className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 active:bg-gray-100 cursor-pointer">
-                      <Upload size={16} className="text-blue-600" /> {t('header.uploadTooltip')}
-                      <input type="file" accept=".json" onChange={e => { handleImport(e); setMobileMenuOpen(false); }} className="hidden" />
-                    </label>
-                    <button type="button" data-testid="open-templates" onClick={() => { setShowTemplates(true); setMobileMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 active:bg-gray-100">
-                      <span>📚</span> {t('templates.titleTasks', 'Task Planning Prompts')}
-                    </button>
-                    <button onClick={() => { setShowGoalsFinder(true); setMobileMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 active:bg-gray-100">
-                      <span>🎯</span> {t('ai.goalsAndTasks', 'Goals & Tasks')}
-                    </button>
-                    <button onClick={() => { setShowAISettings(true); setMobileMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 active:bg-gray-100">
-                      <Settings size={16} className="text-gray-500" /> {t('header.aiSettings', 'AI Settings')}
-                    </button>
-                    <button onClick={() => { setShowTasksWelcome(true); setMobileMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 active:bg-gray-100">
-                      <span>💡</span> {tt('board.viewTutorial', 'Quick Tour')}
-                    </button>
-                    {user && (
-                      <button onClick={() => { handleDeleteSyncedData(); setMobileMenuOpen(false); }} className="w-full flex items-center gap-3 px-4 py-3 text-sm text-red-600 hover:bg-red-50 active:bg-red-100 border-t border-gray-100">
-                        <Trash2 size={16} /> {tt('header.deleteSyncedData', 'Delete synced data & disconnect')}
-                      </button>
-                    )}
-                    {canInstall && (
-                      <button
-                        type="button"
-                        onClick={() => { runInstall(t); setMobileMenuOpen(false); }}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-emerald-700 hover:bg-emerald-50 active:bg-emerald-100 border-t border-gray-100"
-                      >
-                        <Smartphone size={16} className="text-emerald-600" /> {t('header.installApp')}
-                      </button>
-                    )}
-                    {canOfferApk && (
-                      <a
-                        href={ANDROID_APK_URL}
-                        rel="noreferrer"
-                        onClick={() => setMobileMenuOpen(false)}
-                        title={t('header.androidAppTooltip')}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-emerald-700 hover:bg-emerald-50 active:bg-emerald-100"
-                      >
-                        <Download size={16} className="text-emerald-600" /> {t('header.androidApp')}
-                      </a>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
           </div>
         </div>
         </div>
 
-        {/* Tab bar */}
-        <div className="flex px-2 sm:px-6 gap-0.5 sm:gap-1 mt-2 overflow-x-auto scrollbar-none">
-          {TABS.map(({ id, icon: Icon, label }) => (
+      </header>
+
+      {/* One nav: a tab strip under the header, or a bottom bar on a phone. */}
+      <nav
+        aria-label={tt('nav.label', 'Screens')}
+        className="order-last md:order-none shrink-0 flex md:gap-1 md:px-6 bg-white border-t md:border-t-0 md:border-b border-gray-200 pb-[env(safe-area-inset-bottom)] md:pb-0 md:overflow-x-auto scrollbar-none"
+      >
+        {visibleViews.map((id, index) => {
+          const { icon: Icon, label } = VIEWS[id];
+          const current = activeTab === id;
+          return (
             <button
               key={id}
               type="button"
               onClick={() => navigateTo(id)}
-              aria-current={activeTab === id ? 'page' : undefined}
-              className={`px-2 sm:px-4 py-1.5 sm:py-2.5 rounded-t-lg font-medium flex items-center gap-0.5 sm:gap-2 transition-colors whitespace-nowrap flex-shrink-0 text-[10px] sm:text-sm min-h-[34px] sm:min-h-[44px] touch-manipulation ${activeTab === id ? 'bg-gray-50 text-emerald-800' : 'bg-white/10 text-green-100 hover:bg-white/20 active:bg-white/25'}`}
+              aria-current={current ? 'page' : undefined}
+              className={`${index >= BOTTOM_BAR_VIEWS ? 'hidden md:flex' : 'flex'} flex-1 md:flex-none min-w-0 flex-col md:flex-row items-center justify-center gap-0.5 md:gap-2 px-1 md:px-4 min-h-[54px] md:min-h-[44px] text-[11px] md:text-sm font-semibold whitespace-nowrap border-t-2 md:border-t-0 md:border-b-2 touch-manipulation transition-colors ${
+                current ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-gray-600 hover:text-gray-900'
+              }`}
             >
-              <span className="hidden sm:inline-flex shrink-0"><Icon size={15} /></span>
-              <span className="shrink-0">{label}</span>
+              <Icon size={18} aria-hidden className="shrink-0" />
+              <span className="max-w-full truncate">{label}</span>
             </button>
-          ))}
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          aria-expanded={mobileMenuOpen}
+          className={`md:hidden flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[54px] text-[11px] font-semibold border-t-2 touch-manipulation ${
+            visibleViews.indexOf(activeTab) >= BOTTOM_BAR_VIEWS ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-gray-600'
+          }`}
+        >
+          <MoreVertical size={18} aria-hidden /> {tt('nav.more', 'More')}
+        </button>
+      </nav>
+
+      {showQuickAdd && (
+        <div className="shrink-0 flex items-stretch bg-white border-b border-gray-200">
+          <div className="flex-1 min-w-0">
+            <QuickAddBar labels={labels} lang={lang} tt={tt} onAdd={handleQuickAdd} inputRef={quickAddRef} />
+          </div>
+          {activeTab === 'board' && (
+            <button
+              type="button"
+              aria-pressed={showFilterBar}
+              onClick={() => { if (showFilterBar) clearFilters(); setFiltersOpen(!showFilterBar); }}
+              aria-label={tt('board.search', 'Search and filter')}
+              title={tt('board.search', 'Search and filter')}
+              className={`shrink-0 self-start w-11 h-11 my-2 me-3 sm:me-6 rounded-xl border flex items-center justify-center ${
+                showFilterBar ? 'bg-emerald-100 border-emerald-200 text-emerald-800' : 'border-gray-200 text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              <Search size={18} aria-hidden />
+            </button>
+          )}
         </div>
-      </header>
+      )}
+
+      {showFilterBar && (
+        <div className="shrink-0 flex flex-wrap items-center gap-2 px-3 sm:px-6 py-2 bg-white border-b border-gray-200">
+          <input
+            ref={searchRef}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            autoFocus={filtersOpen}
+            aria-label={tt('list.searchPlaceholder', 'Search tasks...')}
+            placeholder={tt('list.searchPlaceholder', 'Search tasks...')}
+            className="flex-1 min-w-[10rem] border border-gray-200 rounded-lg px-3 py-2 text-base sm:text-sm bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+          />
+          {labels.length > 0 && (
+            <select
+              value={labelFilter}
+              onChange={(e) => setLabelFilter(e.target.value)}
+              aria-label={tt('form.labels', 'Labels')}
+              className="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white text-gray-700"
+            >
+              <option value="all">{tt('list.allLabels', 'All Labels')}</option>
+              {labels.map((l) => <option key={l.id} value={l.id}>{l.text}</option>)}
+            </select>
+          )}
+          {hasFilters && (
+            <button type="button" onClick={clearFilters} className="min-h-[36px] px-3 text-sm font-semibold text-emerald-700">
+              {tt('list.clearFilters', 'Clear filters')}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Content */}
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         {activeTab === 'board' && renderBoard()}
+        {activeTab === 'today' && (
+          <TodayView
+            tasks={tasks}
+            labels={labels}
+            tiers={effortTiers}
+            lang={lang}
+            t={t}
+            tt={tt}
+            onOpenTask={(id) => navigateTo('list', id)}
+            onComplete={handleToggleComplete}
+            onPostpone={handlePostpone}
+            onPlanWithAI={() => openChat(t('chat.prompts.planDay', 'Plan my day'))}
+          />
+        )}
         {activeTab === 'list' && renderList()}
         {activeTab === 'priority' && (
           <Suspense fallback={<div className="p-8 text-center text-sm text-gray-400">…</div>}>
@@ -2427,7 +2664,6 @@ Rules:
               tiers={effortTiers}
               onTiersChange={handleEffortTiersChange}
               onOpenTask={(id) => navigateTo('list', id)}
-              isRTL={isRTL}
             />
           </Suspense>
         )}
@@ -2438,14 +2674,13 @@ Rules:
               labels={labels}
               tiers={effortTiers}
               onOpenTask={(id) => navigateTo('list', id)}
-              isRTL={isRTL}
             />
           </Suspense>
         )}
         {activeTab === 'timeline' && renderTimeline()}
         {activeTab === 'stats' && renderStats()}
         {activeTab === 'calendar' && (
-          <div className="flex-1 overflow-auto calendar-page min-h-0">
+          <div className="flex-1 overflow-auto calendar-page theme-light min-h-0">
             <Suspense fallback={<div className="p-8 text-center text-sm text-gray-400">…</div>}>
               <CalendarView
                 events={calendarEvents}
@@ -2458,12 +2693,96 @@ Rules:
         )}
       </div>
 
+      {mobileMenuOpen && (
+        <>
+          <div className="md:hidden fixed inset-0 z-40 bg-black/40" onClick={closeMobileMenu} />
+          <div className="md:hidden fixed inset-x-0 bottom-0 z-50 bg-white rounded-t-2xl shadow-2xl max-h-[80dvh] overflow-y-auto py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]" data-testid="mobile-menu">
+            {visibleViews.slice(BOTTOM_BAR_VIEWS).map((id) => {
+              const { icon: Icon, label } = VIEWS[id];
+              return (
+                <button key={id} type="button" onClick={() => openFromMenu(() => navigateTo(id))} className="w-full flex items-center gap-3 px-4 py-3 text-sm font-semibold text-gray-800 hover:bg-gray-50 active:bg-gray-100">
+                  <Icon size={16} className="text-emerald-600" aria-hidden /> {label}
+                </button>
+              );
+            })}
+            <button type="button" onClick={() => openFromMenu(() => setShowDisplaySettings(true))} className="w-full flex items-center gap-3 px-4 py-3 text-sm font-semibold text-gray-800 hover:bg-gray-50 active:bg-gray-100 border-t border-gray-100">
+              <SlidersHorizontal size={16} className="text-emerald-600" aria-hidden /> {tt('display.title', 'Make it yours')}
+            </button>
+            <div className="px-3 py-2 border-b border-gray-100">
+              <div className="flex items-center gap-1.5">
+                <Languages size={14} className="text-gray-400" />
+                <select
+                  value={i18n.language}
+                  onChange={e => { i18n.changeLanguage(e.target.value); localStorage.setItem('appLanguage', e.target.value); setMobileMenuOpen(false); }}
+                  aria-label={t('header.language', 'Language')}
+                  className="text-gray-700 text-sm font-bold border-none outline-none cursor-pointer bg-transparent flex-1"
+                >
+                  <option value="en">English</option>
+                  <option value="he">עברית</option>
+                  <option value="fr">Français</option>
+                </select>
+              </div>
+            </div>
+            {user && (
+              <button onClick={() => openFromMenu(() => handleSyncNow())} disabled={syncing} className={`w-full flex items-center gap-3 px-4 py-3 text-sm hover:bg-gray-50 active:bg-gray-100 disabled:opacity-50 ${syncError ? 'text-red-600 font-semibold' : 'text-gray-700'}`}>
+                {syncError
+                  ? <AlertCircle size={16} className="text-red-500" />
+                  : <RefreshCw size={16} className={`text-blue-500 ${syncing ? 'animate-spin' : ''}`} />}
+                {syncError ? t('header.syncNowRetry', 'Retry sync') : t('header.syncNow')}
+              </button>
+            )}
+            <button onClick={() => openFromMenu(() => handleExport())} className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 active:bg-gray-100">
+              <Download size={16} className="text-green-600" /> {t('header.downloadTooltip')}
+            </button>
+            <label className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 active:bg-gray-100 cursor-pointer">
+              <Upload size={16} className="text-blue-600" /> {t('header.uploadTooltip')}
+              <input type="file" accept=".json" onChange={e => { handleImport(e); setMobileMenuOpen(false); }} className="hidden" />
+            </label>
+            <button type="button" data-testid="open-templates" onClick={() => openFromMenu(() => setShowTemplates(true))} className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 active:bg-gray-100">
+              <BookOpen size={16} className="text-gray-500" aria-hidden /> {t('templates.titleTasks', 'Task Planning Prompts')}
+            </button>
+            <button onClick={() => openFromMenu(() => setShowGoalsFinder(true))} className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 active:bg-gray-100">
+              <Target size={16} className="text-gray-500" aria-hidden /> {t('ai.goalsAndTasks', 'Goals & Tasks')}
+            </button>
+            <button onClick={() => openFromMenu(() => setShowAISettings(true))} className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 active:bg-gray-100">
+              <Settings size={16} className="text-gray-500" /> {t('header.aiSettings', 'AI Settings')}
+            </button>
+            <button onClick={() => openFromMenu(() => setShowTasksWelcome(true))} className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 active:bg-gray-100">
+              <Lightbulb size={16} className="text-gray-500" aria-hidden /> {tt('board.viewTutorial', 'Quick Tour')}
+            </button>
+            {canInstall && (
+              <button
+                type="button"
+                onClick={() => openFromMenu(() => runInstall(t))}
+                className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-emerald-700 hover:bg-emerald-50 active:bg-emerald-100 border-t border-gray-100"
+              >
+                <Smartphone size={16} className="text-emerald-600" /> {t('header.installApp')}
+              </button>
+            )}
+            {canOfferApk && (
+              <a
+                href={ANDROID_APK_URL}
+                rel="noreferrer"
+                onClick={() => setMobileMenuOpen(false)}
+                title={t('header.androidAppTooltip')}
+                className="w-full flex items-center gap-3 px-4 py-3 text-sm font-bold text-emerald-700 hover:bg-emerald-50 active:bg-emerald-100"
+              >
+                <Download size={16} className="text-emerald-600" /> {t('header.androidApp')}
+              </a>
+            )}
+            <a href="/privacy.html" className="block px-4 py-3 text-xs text-gray-600 underline border-t border-gray-100">
+                {t('settings.privacy', 'Privacy')}
+              </a>
+            </div>
+        </>
+      )}
+
       {/* Toast */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-gray-900 text-white pl-5 pr-2.5 py-2.5 rounded-xl shadow-xl text-sm font-medium z-50 animate-fade-in flex items-center gap-3"
+          className="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 max-w-[calc(100%-1.5rem)] w-max bg-gray-900 text-white border border-gray-700 ps-5 pe-2.5 py-2.5 rounded-xl shadow-xl text-sm font-medium z-[70] animate-fade-in flex items-center gap-3"
         >
           <span>{toast.message}</span>
           {toast.undo && (
@@ -2479,7 +2798,7 @@ Rules:
       )}
 
       {reminderPrompt && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 w-[min(100%,24rem)] bg-amber-50 border border-amber-200 text-amber-950 px-4 py-3 rounded-xl shadow-xl z-50">
+        <div className="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 w-[min(calc(100%-1.5rem),24rem)] bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 rounded-xl shadow-xl z-50">
           <p className="text-sm font-semibold mb-1">{reminderPrompt.name}</p>
           <p className="text-xs text-amber-800 mb-3">{tt('reminder.prompt', 'Snooze this reminder?')}</p>
           <div className="flex flex-wrap gap-2">
@@ -2520,14 +2839,28 @@ Rules:
           <APIKeySettings
             t={t}
             language={lang}
-            onClose={() => setShowAISettings(false)}
+            onClose={closeAISettings}
+          />
+        )}
+
+        {showDisplaySettings && (
+          <DisplaySettings
+            prefs={viewPrefs}
+            onChange={updateViewPrefs}
+            viewLabels={viewLabels}
+            user={user}
+            onSignOut={handleSignOut}
+            onDeleteSyncedData={handleDeleteSyncedData}
+            onClose={closeDisplaySettings}
+            t={t}
+            tt={tt}
           />
         )}
 
         {showTemplates && (
           <TemplateLibrary
             t={t}
-            onClose={() => setShowTemplates(false)}
+            onClose={closeTemplates}
             onStartSimulation={handleStartSimulation}
           />
         )}
@@ -2538,8 +2871,12 @@ Rules:
             t={t}
             task={selectedTask}
             language={lang}
+            contextTasks={contextTasks}
+            onApplyActions={handleApplyAssistantActions}
+            conversations={conversations}
+            initialPrompt={chatPrompt}
             sessionKey={`task-chat-${selectedTask?.id || 'general'}`}
-            onClose={() => setChatOpen(false)}
+            onClose={closeChat}
             onOpenSettings={() => { setChatOpen(false); setShowAISettings(true); }}
             onSaveToTask={selectedTask ? handleSaveToTask : null}
           />
@@ -2555,7 +2892,9 @@ Rules:
             systemPromptOverride={simulationData.systemPrompt}
             simulationTitle={simulationData.title}
             autoStart={true}
-            onClose={() => setSimulationData(null)}
+            contextTasks={contextTasks}
+            onApplyActions={handleApplyAssistantActions}
+            onClose={closeSimulation}
             onOpenSettings={() => setShowAISettings(true)}
             onSaveToTask={selectedTask ? handleSaveToTask : null}
           />
@@ -2567,27 +2906,30 @@ Rules:
             t={t}
             language={lang}
             sessionKey="goals-tasks-finder"
-            systemPromptOverride={getGoalsTasksSystemPrompt(tasks, lang)}
+            systemPromptOverride={getGoalsTasksSystemPrompt(contextTasks, lang)}
             simulationTitle={t('ai.goalsAndTasks', 'Goals & Tasks')}
             autoStart={true}
-            onClose={() => setShowGoalsFinder(false)}
+            contextTasks={contextTasks}
+            onApplyActions={handleApplyAssistantActions}
+            onClose={closeGoalsFinder}
             onOpenSettings={() => { setShowGoalsFinder(false); setShowAISettings(true); }}
           />
         )}
       </Suspense>
 
-      {!chatOpen && !simulationData && !showGoalsFinder && (
+      {!chatOpen && !simulationData && !showGoalsFinder && !isEditing && (
         <button
           type="button"
-          onClick={() => setChatOpen(true)}
+          onClick={() => openChat()}
           title={t('chat.titleTasks', 'Task Coach')}
-          className={`fixed ${isEditing ? 'bottom-20 sm:bottom-24' : 'bottom-4 sm:bottom-6'} right-4 sm:right-6 z-40 w-11 h-11 sm:w-12 sm:h-12 rounded-full shadow-lg flex items-center justify-center bg-gradient-to-br from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white hover:scale-110 transition-all`}
+          aria-label={t('chat.titleTasks', 'Task Coach')}
+          className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-4 end-4 z-30 w-12 h-12 rounded-full shadow-lg flex items-center justify-center bg-gradient-to-br from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white hover:scale-110 transition-all"
         >
           <Sparkles size={20} />
         </button>
       )}
 
-      <div className="flex items-center justify-center gap-1.5 py-6">
+      <div className="hidden md:flex items-center justify-center gap-1.5 py-1.5 border-t border-gray-100">
         <span className="text-[11px] text-gray-600">{t('settings.credit', 'Built by joka-7')}</span>
         <a href="/privacy.html" className="text-[11px] text-gray-600 underline hover:text-gray-800 px-1">
           {t('settings.privacy', 'Privacy')}

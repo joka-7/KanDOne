@@ -1,13 +1,18 @@
 import { useState, useRef, useEffect, useCallback, Component } from 'react';
-import { X, Send, Loader2, Save, MessageSquare, ExternalLink } from 'lucide-react';
+import { X, Send, Square, Save, MessageSquare, ExternalLink, SquarePen } from 'lucide-react';
 import { EXTERNAL_CHAT_PROVIDERS, loadExternalChatFavorite } from 'modeldispatcher-browser-agent';
 import { NoProviderPrompt, ConversationIntro } from 'modeldispatcher-react-ui';
+import 'modeldispatcher-react-ui/styles.css';
 import {
   streamChat, buildApiMessages, loadAIConfigFromStorage, isAIReady, getCurrentProvider,
   PROVIDERS, AI_CONFIG_UPDATED,
 } from '../services/aiAssistant';
 import { delimUserField } from '../utils/promptSafety';
 import { scoreTask } from '../utils/taskPriority';
+import { parseAssistantReply, ASSISTANT_ACTION_PROTOCOL } from '../utils/assistantActions';
+import { getTaskContextPrompt } from '../services/coachPrompts';
+import AssistantSuggestions from './AssistantSuggestions';
+import { useModalA11y } from '../hooks/useModalA11y';
 
 const SIM_TRIGGER = '__sim_start__';
 
@@ -70,10 +75,40 @@ function MarkdownText({ text }) {
   );
 }
 
-function Message({ msg, onSave, t }) {
+/** Openers for an empty chat: one press instead of a blank box. */
+function QuickPrompts({ hasTask, onPick, t }) {
+  const prompts = hasTask
+    ? [
+      safeTranslate(t, 'chat.prompts.breakDown', 'Break this task into steps'),
+      safeTranslate(t, 'chat.prompts.firstStep', 'What is the smallest first step?'),
+    ]
+    : [
+      safeTranslate(t, 'chat.prompts.planDay', 'Plan my day'),
+      safeTranslate(t, 'chat.prompts.whatNext', 'What should I do first?'),
+      safeTranslate(t, 'chat.prompts.brainDump', 'I will write everything on my mind, turn it into tasks'),
+    ];
+  return (
+    <div className="flex flex-wrap justify-center gap-2 mt-4">
+      {prompts.map((prompt) => (
+        <button
+          key={prompt}
+          type="button"
+          onClick={() => onPick(prompt)}
+          className="px-3 py-2 rounded-full border border-emerald-200 bg-emerald-50 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
+        >
+          {prompt}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Message({ msg, onSave, onApply, tasks, lang, t }) {
   const isUser = msg.role === 'user';
   const [saved, setSaved] = useState(false);
-  const content = String(msg.content ?? '');
+  const { text: content, actions } = isUser
+    ? { text: String(msg.content ?? ''), actions: [] }
+    : parseAssistantReply(msg.content, tasks);
 
   const handleSave = () => {
     if (!content || !onSave) return;
@@ -86,14 +121,17 @@ function Message({ msg, onSave, t }) {
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'} mb-3 group`}>
       <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed relative ${
         isUser
-          ? 'bg-indigo-600 text-white rounded-br-sm'
-          : 'bg-gray-100 text-gray-800 rounded-bl-sm'
+          ? 'bg-emerald-700 text-white rounded-ee-sm'
+          : 'bg-gray-100 text-gray-800 rounded-es-sm'
       }`}>
         {content.split('\n').map((line, i) => (
           <p key={i} className={i > 0 ? 'mt-1' : ''}><MarkdownText text={line} /></p>
         ))}
         {msg.streaming && (
           <span className="inline-block w-1.5 h-3.5 bg-indigo-400 animate-pulse rounded ml-0.5 align-middle" />
+        )}
+        {onApply && !msg.streaming && actions.length > 0 && (
+          <AssistantSuggestions actions={actions} applied={Boolean(msg.applied)} onApply={onApply} lang={lang} t={t} />
         )}
         {!isUser && !msg.streaming && onSave && content && (
           <button
@@ -163,6 +201,7 @@ const buildTaskCoachPrompt = (task) => {
   // User-controlled fields go through delimUserField so a task name/description
   // cannot break out of the system prompt and inject instructions.
   return `You are a helpful task management coach. The user is working on this task:
+- Id: ${delimUserField(task.id, 64)}
 - Name: ${delimUserField(task.name || 'Untitled')}
 - Status: ${delimUserField(task.status || 'active', 40)}
 - Priority: ${delimUserField(task.priority || 'medium', 40)}
@@ -179,8 +218,14 @@ function ChatModalInner({
   simulationTitle,
   autoStart,
   sessionKey = '',
+  contextTasks = [],
+  onApplyActions,
+  conversations,
+  initialPrompt = '',
 }) {
-  const [messages, setMessages] = useState([]);
+  // A scripted session always starts over; an open chat picks up where it was left.
+  const store = autoStart ? null : conversations;
+  const [messages, setMessages] = useState(() => store?.get(sessionKey) ?? []);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -190,12 +235,18 @@ function ChatModalInner({
   const sendingRef = useRef(false);
   const mountedRef = useRef(true);
   const autoStartGen = useRef(0);
+  const abortRef = useRef(null);
+  const dialogRef = useRef(null);
+  useModalA11y(dialogRef, onClose);
 
   const pickerLocale = toPickerLocale(language);
   const [aiReady, setAiReady] = useState(() => loadAIConfigFromStorage());
   const [externalChatFavorite, setExternalChatFavorite] = useState(() => loadExternalChatFavorite());
 
-  const systemPrompt = systemPromptOverride || buildTaskCoachPrompt(task);
+  const basePrompt = systemPromptOverride || buildTaskCoachPrompt(task);
+  const systemPrompt = onApplyActions
+    ? [basePrompt, getTaskContextPrompt(contextTasks, language), ASSISTANT_ACTION_PROTOCOL].join('\n\n')
+    : basePrompt;
 
   const subtitle = simulationTitle
     ? String(simulationTitle)
@@ -210,18 +261,26 @@ function ChatModalInner({
 
   useEffect(() => {
     mountedRef.current = true;
-    return () => { mountedRef.current = false; };
+    return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
+    };
   }, []);
 
   useEffect(() => {
-    setMessages([]);
+    if (messages.some((message) => message.streaming)) return;
+    store?.set(sessionKey, messages);
+  }, [messages, store, sessionKey]);
+
+  useEffect(() => {
+    setMessages(store?.get(sessionKey) ?? []);
     setInput('');
     setError('');
     setLoading(false);
     sendingRef.current = false;
     autoStartGen.current += 1;
     setAiReady(loadAIConfigFromStorage());
-  }, [sessionKey]);
+  }, [sessionKey, store]);
 
   useEffect(() => {
     const onConfigUpdated = () => {
@@ -273,12 +332,15 @@ function ChatModalInner({
     setMessages(prev => [...prev, { role: 'assistant', content: '', streaming: true }]);
 
     const apiMessages = buildApiMessages(historyForApi, { appendSimBegin: isTrigger });
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     try {
       await streamChat(
         apiMessages,
         systemPrompt,
         (partial) => patchStreamingAssistant(partial, true),
+        { signal: controller.signal },
       );
       if (mountedRef.current) {
         setMessages(prev => {
@@ -290,7 +352,12 @@ function ChatModalInner({
         });
       }
     } catch (e) {
-      if (mountedRef.current) {
+      if (mountedRef.current && controller.signal.aborted) {
+        // Stopped by the user: what already arrived is still worth keeping.
+        setMessages(prev => prev
+          .filter(m => !m.streaming || m.content)
+          .map(m => (m.streaming ? { ...m, streaming: false } : m)));
+      } else if (mountedRef.current) {
         setMessages(prev => prev.filter(m => !m.streaming));
         const providerName = PROVIDERS[getCurrentProvider()]?.name || 'AI';
         setError(e?.message || `Request failed (${providerName}). Check your API key and provider in settings.`);
@@ -323,6 +390,23 @@ function ChatModalInner({
     };
   }, [autoStart, aiReady, sessionKey]);
 
+  // "Plan my day" and similar buttons open the chat with the question already asked.
+  const initialPromptSentRef = useRef(false);
+  useEffect(() => {
+    if (!initialPrompt || !aiReady || initialPromptSentRef.current) return undefined;
+    // Deferred so Strict Mode's extra unmount cancels it instead of aborting the request.
+    const timer = setTimeout(() => {
+      initialPromptSentRef.current = true;
+      sendRef.current(initialPrompt);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [initialPrompt, aiReady]);
+
+  const handleApply = (index, actions) => {
+    onApplyActions(actions);
+    setMessages(prev => prev.map((m, i) => (i === index ? { ...m, applied: true } : m)));
+  };
+
   const handleSave = (content) => {
     if (saveHandler && saveTarget?.id) {
       saveHandler(saveTarget.id, content);
@@ -331,17 +415,37 @@ function ChatModalInner({
 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" data-testid="chat-modal">
-      <div className="bg-white w-full sm:max-w-lg sm:rounded-2xl shadow-2xl flex flex-col h-[90vh] sm:h-[600px] overflow-hidden">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={headerTitle}
+        tabIndex={-1}
+        className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col h-[90dvh] sm:h-[min(720px,90dvh)] overflow-hidden outline-none"
+      >
 
         <div className="bg-gradient-to-r from-emerald-600 to-green-600 px-4 py-3 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-2 text-white">
             <span className="text-base">{simulationTitle ? '🎭' : <MessageSquare size={16} />}</span>
             <div>
               <p className="font-bold text-sm">{headerTitle}</p>
-              {subtitle && <p className="text-indigo-200 text-xs">{subtitle}</p>}
+              {subtitle && <p className="text-white text-xs">{subtitle}</p>}
             </div>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-white/70 hover:text-white"><X size={20} /></button>
+          <div className="flex items-center gap-1">
+            {!autoStart && messages.length > 0 && !loading && (
+              <button
+                type="button"
+                onClick={() => { setMessages([]); setError(''); }}
+                aria-label={safeTranslate(t, 'chat.newChat', 'New chat')}
+                title={safeTranslate(t, 'chat.newChat', 'New chat')}
+                className="p-2 text-white/80 hover:text-white"
+              >
+                <SquarePen size={18} />
+              </button>
+            )}
+            <button type="button" onClick={onClose} aria-label={safeTranslate(t, 'chat.close', 'Close')} className="p-2 text-white/80 hover:text-white"><X size={20} /></button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-4">
@@ -362,15 +466,18 @@ function ChatModalInner({
                   : safeTranslate(t, 'chat.empty', 'Start the conversation...')}
               </p>
               {!simulationTitle && saveTarget?.name && (
-                <p className="text-xs mt-1 text-gray-300">
+                <p className="text-xs mt-1 text-gray-500">
                   {safeTranslate(t, 'chat.context', 'Context')}: {saveTarget.name}
                 </p>
               )}
               {!simulationTitle && (
-                <p className="text-[11px] text-amber-500 mt-3">
-                  ⚠️ {safeTranslate(t, 'chat.privacy', 'Avoid writing personal names')}
+                <p className="text-xs text-gray-500 mt-3">
+                  {contextTasks.length > 0
+                    ? safeTranslate(t, 'chat.seesTasks', 'Your open tasks are shared with the AI provider you chose. You can turn this off under "Make it yours".')
+                    : safeTranslate(t, 'chat.seesNothing', 'The assistant only sees what you write here.')}
                 </p>
               )}
+              {!simulationTitle && aiReady && <QuickPrompts hasTask={Boolean(task)} onPick={send} t={t} />}
             </div>
           )}
           {messages.map((msg, i) => (
@@ -378,6 +485,9 @@ function ChatModalInner({
               key={`${msg.role}-${i}-${msg.streaming ? 's' : 'd'}`}
               msg={msg}
               t={t}
+              lang={language}
+              tasks={contextTasks}
+              onApply={onApplyActions ? (actions) => handleApply(i, actions) : null}
               onSave={saveHandler && saveTarget && !msg.streaming ? handleSave : null}
             />
           ))}
@@ -412,20 +522,18 @@ function ChatModalInner({
                 placeholder={safeTranslate(t, 'chat.placeholder', 'Type a message... (Enter to send)')}
                 rows={1}
                 disabled={loading}
-                className="flex-1 resize-none p-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-400 outline-none max-h-28 overflow-y-auto disabled:opacity-60"
+                className="flex-1 resize-none p-2.5 text-base sm:text-sm bg-white text-gray-800 border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-400 outline-none max-h-28 overflow-y-auto disabled:opacity-60"
                 style={{ height: 'auto' }}
                 onInput={e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; }}
               />
               <button
-                onClick={() => send()}
-                disabled={!input.trim() || loading}
-                className={`p-2.5 rounded-xl transition-colors flex-shrink-0 ${
-                  !input.trim() || loading
-                    ? 'bg-gray-100 text-gray-300 cursor-not-allowed'
-                    : 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                }`}
+                type="button"
+                onClick={() => (loading ? abortRef.current?.abort() : send())}
+                disabled={!loading && !input.trim()}
+                aria-label={loading ? safeTranslate(t, 'chat.stop', 'Stop') : safeTranslate(t, 'chat.send', 'Send')}
+                className="w-11 h-11 flex items-center justify-center rounded-xl transition-colors flex-shrink-0 bg-emerald-700 hover:bg-emerald-800 text-white disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                {loading ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
+                {loading ? <Square size={16} fill="currentColor" /> : <Send size={18} className="rtl:-scale-x-100" />}
               </button>
             </div>
           )}

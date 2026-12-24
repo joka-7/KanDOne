@@ -194,7 +194,9 @@ const tasksStepContent = {
       <p className="text-gray-600">{t('onboarding.shortcutsDesc', 'Use keyboard shortcuts to navigate faster:')}</p>
       <div className="space-y-2">
         {[
+          { key: 'Q', desc: t('onboarding.tasksShortcutQ', 'Quick add: type a task and press Enter') },
           { key: 'N', desc: t('onboarding.tasksShortcutN', 'Add a new task') },
+          { key: '/', desc: t('onboarding.tasksShortcutSearch', 'Search your tasks') },
           { key: 'Esc', desc: t('onboarding.tasksShortcutEsc', 'Close task detail / cancel edit') },
           { key: '⌘S', desc: t('onboarding.shortcutSave', 'Auto-saved to browser every change') },
         ].map(({ key, desc }) => (

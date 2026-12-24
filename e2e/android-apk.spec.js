@@ -18,7 +18,7 @@ test.describe('Android app offer on the website', () => {
 
     test('the menu entry next to Install App links to the latest APK', async ({ page }) => {
       await openApp(page);
-      await page.getByRole('button', { name: /more options/i }).click();
+      await page.getByRole('button', { name: /^More$/ }).click();
 
       await expect(page.getByRole('button', { name: /Install App/i })).toBeVisible();
       await expect(apkLink(page)).toBeVisible();
@@ -50,7 +50,7 @@ test.describe('Android app offer on the website', () => {
 
       test('no APK link', async ({ page }) => {
         await openApp(page);
-        await page.getByRole('button', { name: /more options/i }).click();
+        await page.getByRole('button', { name: /^More$/ }).click();
 
         await expect(page.getByRole('button', { name: /Install App/i })).toBeVisible();
         await expect(apkLink(page)).toHaveCount(0);

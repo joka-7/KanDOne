@@ -1,14 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { initTasksApp, goToCalendarTab } from './helpers.js';
 
-// KanDOne has no dark-mode toggle — the whole app is styled for a light
-// background only. The Calendar view used to carry a handful of Tailwind
-// `dark:` classes (removed in this change) that only ever activated when the
-// OS/browser preferred a dark color scheme, fighting the `.calendar-force-light`
-// CSS that intentionally keeps the calendar readable in that situation (e.g.
-// `dark:text-white` text over the forced-white background was invisible).
-// These tests emulate `prefers-color-scheme: dark` and assert the calendar
-// stays legible, guarding against that class of regression.
+// The app follows the device theme, but the calendar stays light in both: its
+// `.calendar-force-light` surface is pinned to white, so any text colour that
+// swaps with the theme would vanish on it. These tests emulate
+// `prefers-color-scheme: dark` and assert the calendar stays legible.
 test.describe('Dark Mode', () => {
   test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
