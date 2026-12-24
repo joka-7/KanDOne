@@ -144,3 +144,21 @@ describe('sanitizeTaskLabels / parseTaskLabelsStoragePayload', () => {
     expect(parseTaskLabelsStoragePayload('not-json')).toEqual([]);
   });
 });
+
+describe('damaged stored data', () => {
+  it('keeps the readable tasks, steps and labels when one entry is corrupt', () => {
+    expect(parseTaskStoragePayload('[null, {"id":"a","name":"Keep","steps":[null,{"title":"Step"}]}]'))
+      .toMatchObject([{ id: 'a', name: 'Keep', steps: [{ title: 'Step' }] }]);
+    expect(parseTaskLabelsStoragePayload('[null, {"id":"l","text":"Home"}]')).toMatchObject([{ id: 'l' }]);
+  });
+
+  it.each([
+    ['2026-07-16', '2026-07-16'],
+    ['2026-07-16T10:00:00Z', '2026-07-16'],
+    ['2026-99-99', ''],
+    ['<b>soon</b>', ''],
+    [undefined, ''],
+  ])('stores due date %j as %j', (dueDate, expected) => {
+    expect(sanitizeTaskRecords([{ name: 'a', dueDate }])[0].dueDate).toBe(expected);
+  });
+});

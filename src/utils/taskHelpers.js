@@ -1,5 +1,5 @@
 import { DEFAULT_ROUTINE, parseDateOnly } from './recurrence';
-import { DEFAULT_REMINDER, getTaskDueDateTime } from './reminders';
+import { DEFAULT_REMINDER, getTaskDeadline } from './reminders';
 import { TASKS_TERMINAL_STATUSES } from '../statuses';
 
 export const DURATION_UNITS = ['minute', 'hour', 'day', 'month'];
@@ -57,15 +57,13 @@ export const getNextPendingStep = (task) => {
 };
 
 /**
- * A task is overdue when it has a due date/time in the past and hasn't
- * reached a terminal status (completed/cancelled) — nothing in the app
- * currently flags this on the board, list, or detail views.
+ * A task is overdue once its deadline (see getTaskDeadline) has passed and it
+ * hasn't reached a terminal status (completed/cancelled).
  */
 export const isTaskOverdue = (task, now = new Date()) => {
   if (!task?.dueDate) return false;
   if (TASKS_TERMINAL_STATUSES.includes(task.status)) return false;
-  const dueAt = getTaskDueDateTime(task);
-  return Boolean(dueAt) && dueAt.getTime() < now.getTime();
+  return getTaskDeadline(task).getTime() <= now.getTime();
 };
 
 /** Update a task in place by id, or prepend it as new if its id isn't present. */

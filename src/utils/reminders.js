@@ -52,6 +52,18 @@ export function getTaskDueDateTime(task) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate(), hours, minutes, 0, 0);
 }
 
+/**
+ * The moment a task turns overdue: its due time, or the end of the due day
+ * when no time was set. (DEFAULT_DUE_TIME is only for scheduling reminders;
+ * using it here called a task late at 09:01 on the very day it was due.)
+ */
+export function getTaskDeadline(task) {
+  if (!task?.dueDate) return null;
+  if (sanitizeDueTime(task.dueTime)) return getTaskDueDateTime(task);
+  const day = parseDateOnly(task.dueDate);
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+}
+
 export function buildReminderKey(task) {
   const minutesBefore = task.reminder?.minutesBefore ?? DEFAULT_REMINDER.minutesBefore;
   const dueTime = sanitizeDueTime(task.dueTime) || DEFAULT_DUE_TIME;

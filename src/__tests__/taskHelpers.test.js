@@ -62,9 +62,9 @@ describe('isTaskOverdue', () => {
     expect(isTaskOverdue({ status: 'active', dueDate: '2026-07-19' }, now)).toBe(true);
   });
 
-  it('returns false for a due date later today when no due time is set (defaults to 09:00)', () => {
-    // Default due time is 09:00 — "now" here is past that, so this checks the
-    // opposite: a due date in the future is never overdue.
+  it('gives a task without a due time until the end of its due day', () => {
+    expect(isTaskOverdue({ status: 'active', dueDate: '2026-07-20' }, now)).toBe(false);
+    expect(isTaskOverdue({ status: 'active', dueDate: '2026-07-20' }, new Date(2026, 6, 21, 0, 0))).toBe(true);
     expect(isTaskOverdue({ status: 'active', dueDate: '2026-07-21' }, now)).toBe(false);
   });
 

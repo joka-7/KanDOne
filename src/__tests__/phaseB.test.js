@@ -25,6 +25,22 @@ describe('recurrence', () => {
     expect(computeNextDueDate(routine, '2026-07-16')).toBe('2026-08-16');
   });
 
+  it('clamps a monthly routine to the end of a shorter month', () => {
+    const routine = sanitizeRoutine({ enabled: true, frequency: 'monthly', interval: 1 });
+    expect(computeNextDueDate(routine, '2026-01-31')).toBe('2026-02-28');
+  });
+
+  it('honours the interval of a weekly routine, finishing the current week first', () => {
+    const routine = sanitizeRoutine({ enabled: true, frequency: 'weekly', interval: 2, weekdays: [1, 3] });
+    expect(computeNextDueDate(routine, '2026-07-13')).toBe('2026-07-15');
+    expect(computeNextDueDate(routine, '2026-07-15')).toBe('2026-07-27');
+  });
+
+  it('skips occurrences already missed when a late routine is completed', () => {
+    const task = { dueDate: '2026-07-01', routine: sanitizeRoutine({ enabled: true, frequency: 'daily', interval: 1 }) };
+    expect(advanceRoutineTask(task, new Date(2026, 6, 16, 12)).dueDate).toBe('2026-07-16');
+  });
+
   it('resets routine tasks when completed', () => {
     const task = {
       id: '1',
@@ -33,7 +49,7 @@ describe('recurrence', () => {
       routine: sanitizeRoutine({ enabled: true, frequency: 'daily', interval: 1, weekdays: [1] }),
       steps: [{ id: 's1', status: 'done' }, { id: 's2', status: 'in_progress' }],
     };
-    const next = applyTaskStatusChange(task, 'completed');
+    const next = applyTaskStatusChange(task, 'completed', new Date(2026, 6, 16));
     expect(next.status).toBe('active');
     expect(next.dueDate).toBe('2026-07-17');
     expect(next.steps.every(s => s.status === 'todo')).toBe(true);
