@@ -20,8 +20,7 @@ src/
 ├── main.jsx                    # React root, AppErrorBoundary, SW, i18n
 ├── App.jsx                     # renders TasksApp
 ├── TasksApp.jsx                # stateful container: tasks, views, handlers
-├── driveSync.js                # Google token + Drive appDataFolder sync
-├── nativeGoogleAuth.js         # Android app: Google token via the OS (Capacitor plugin)
+├── driveSync.js                # KanDOne's setup of @joka-07/drive-sync
 ├── statuses.js                 # status defs, collection/keys, mode filtering
 ├── sanitize.js                 # ID gen, whitelisting, import parsing
 ├── storageKeys.js              # localStorage key constants + helpers
@@ -358,23 +357,18 @@ other state once cloud sync is configured and the session check has finished.
 Which record ids changed locally without a confirmed cloud write, keyed per
 collection in localStorage (`kandone_pending_sync_v1:{mode}`).
 
+KanDOne's instance of the kit's `createPendingTracker`; the storage keys are
+where existing users' unsynced edits are recorded.
+
 - `fingerprintItems(items)` / `diffFingerprints(before, after)` — content diff
-  between two saves, so one effect on `tasks` catches every mutation instead of
-  each call site having to report itself.
-- `recordLocalChanges(mode, { edited, deleted })` — folds a save into the set;
-  an id is only ever in one of the two halves.
-- `clearPendingIds(mode, ids)` — called from `driveSync.js` after `updateItem`,
-  `deleteItem` and `batchSaveItems` uploads actually land.
-- `readPending(mode)` — the set `resolveTasksOnSignIn` consults.
+  between two saves, so one effect on `tasks` catches every mutation.
+- `recordLocalChanges`, `clearPendingIds`, `readPending`, `countPending` — the
+  set itself; `clearPendingIds` runs when `driveSync.js` reports an upload landed,
+  and the header shows `countPending` on a connected device that is not syncing.
 - `readDataOwner` / `writeDataOwner` — the uid the local data belongs to
   (`kandone_data_owner_v1`).
-- `countPending(mode)` — how many records wait for a cloud write; the header
-  shows it on a previously connected device that is not syncing.
 - `clearLocalSyncState(modes)` — removes owner and pending state; used by
   sign-out and by "Delete synced data".
-
-All take an optional storage argument so unit tests never touch real
-localStorage.
 
 ### 5.7 `utils/templateQuestions.js`
 - `getLocalizedQuestions(t, isTasks, categoryKey, fallback)` — reads a translated
@@ -447,65 +441,36 @@ set of reflective `questions` used to seed a guided AI session.
 ### 6.1 `driveSync.js`
 
 Optional sync to the signed-in user's own Google Drive `appDataFolder`. The
-browser calls Google directly (Google Identity Services for the token, Drive
-REST v3 via `fetch`); no KanDOne server sits in the path. The exported functions
-keep the signatures the Firestore module had, so `TasksApp.jsx` and its merge
-logic did not change; the `uid` argument is accepted and ignored (the token
-already identifies the Drive).
+browser calls Google directly; no KanDOne server sits in the path. The engine is
+[`@joka-07/drive-sync`](https://github.com/joka-7/local-first-kit); this file
+gives it KanDOne's names and maps its generic collections to tasks and labels.
 
-**One file per device.** Each browser gets a random device id
-(`localStorage` `kandone_drive_device_v1`) and writes only
-`kandone-<deviceId>.json`; reads list and merge every `kandone-*.json`. Drive v3
-has no conditional write, so with one shared file two devices uploading at once
-would silently drop one device's edits; with one writer per file nothing is
-overwritten. Tabs of one browser share the device id, so uploads take the Web
-Locks API lock `kandone-drive-write` and re-read the file inside it.
+| Setting | Value |
+| --- | --- |
+| Device files | `kandone-<deviceId>.json`, one per device; reads merge every `kandone-*.json` |
+| Web Locks name | `kandone-drive-write` (tabs of one browser share a file) |
+| `localStorage` keys | `kandone_drive_session_v1`, `kandone_drive_device_v1` |
 
-`createDriveSync({ clientId, fetchImpl, loadGis, storage, now, newDeviceId, withLock, flushDelayMs })`
-builds the client; the module exports one instance built from
-`VITE_GOOGLE_CLIENT_ID` and the global `fetch`. Tests inject fakes instead.
+These are where existing users' data and sessions already live, so they must not
+be renamed. `createDriveSync(deps)` adds them to the kit's client; the module
+exports one instance built from `VITE_GOOGLE_CLIENT_ID` and the global `fetch`.
+The `uid` argument is accepted and ignored (the token already identifies the Drive).
 
 | Function | Responsibility |
 | --- | --- |
-| `isCloudConfigured()` | True when a client ID is set; false → local-only, no Connect Drive. |
-| `hasRestorableSession()` | True only when a stored, unexpired token exists. |
-| `onAuthChange(cb)` | Calls `cb` now and on every change (sign-in, sign-out, token expiry, 401). Preloads Google's script so a Connect Drive click opens the popup synchronously (otherwise Safari blocks it). |
-| `signInWithGoogle()` | Token popup (`drive.appdata openid email profile`, `login_hint` = last email), then userinfo → `{ uid, email, displayName }`; stores the session. |
-| `signOut()` | Rejects queued writes and forgets the session (does not revoke the grant). |
-| `deleteAllSyncedData()` | Loads Google's script (so a failure aborts before anything is deleted), drops queued writes, deletes every `kandone-*.json` in the app folder, revokes the access token, then signs out. Rejects with `signed-out` when not connected. |
-| `formatSignInError(err)` | Maps GIS error codes (popup blocked, cancelled, script load failed) to friendly text. |
-| `loadUserProfile()` / `saveUserProfile(uid, data)` | Merged `profile` / queue profile fields. |
-| `loadTaskLabels()` / `saveTaskLabels(uid, labels)` | `profile.tasksLabels` for cross-device label sync. |
-| `loadAllItems(uid, mode)` | `{ items, deletedIds }` for `getCollectionName(mode)` — merged live records plus ids whose newest entry is a delete — or `null` when Drive has never held one. `resolveTasksOnSignIn` drops a local copy of a deleted id unless it has an unsynced edit. Files that can never be read (404, `corrupt-file`, `unsupported-version`) are skipped; any other read failure (network, 429, 5xx, 401) rejects the whole load. The listing follows `nextPageToken`. |
-| Reads and errors | Every request goes through `driveFetch`: 429 and 500/502/503/504 retry up to 4 attempts (`MAX_ATTEMPTS`) with a doubling, jittered wait (`retryDelayMs`, capped at 30 s, never below `Retry-After`); a 5xx on a `POST` (file creation) is not retried. `readMerged` coalesces concurrent callers into one read, reuses a file's parsed content while its `modifiedTime` is unchanged (`documentCache`, cleared on sign-out and account change), and downloads at most `DOWNLOAD_CONCURRENCY` (4) files at once. An upload bumps `writeEpoch`, so a read started before it is never shared with a caller that asked after. `sleep` and `random` are injectable for tests. |
-| `updateItem` / `deleteItem` / `batchSaveItems` | Queue upsert/delete operations; resolve once the upload holding them lands, then `clearPendingIds` for ids with no newer write still queued. |
-| `parseDeviceDocument(raw)` | Pure: validate a device file; throws `corrupt-file` / `unsupported-version` rather than returning empty, so a bad file is never overwritten. An unreadable *own* file is left in place and this device continues under a new device id. |
-| `findCompactableFiles(entries, { now, isOwn, maxIdleMs })` | Pure: which files `readMerged` may delete afterwards. Picks the winner of every record and profile field across all readable files (newest stamp, then higher device id as in the merge, then higher file id so exact copies keep one winner on every device) and lists a file only if its `modifiedTime` is at least `STALE_DEVICE_FILE_MS` (90 days) older than the reference time, it holds no winner, it is not `lossy`, it is not in an ambiguous tie, and `isOwn` says it is not this device's file. The reference is `min(now, newest modifiedTime listed)`, so a skewed local clock cannot make recent files look idle and a wholly idle account lists nothing. Ambiguous tie: same stamp and device with different content in two files, which pins both. `lossy` is set by `readFile` when `parsingDroppedData` finds an entry the parser dropped, an unknown top-level field, or an unknown field inside an entry (`hasUnknownEntryKeys`). `isOwn` is asked only about files that would otherwise be listed. A file without a usable `modifiedTime`, or that could not be read, is never listed. |
-| `deleteIdleFiles(readable)` (inside `createDriveSync`) | Runs after a merge, at most once per `COMPACTION_MIN_INTERVAL_MS` (1 h; cleared on sign-out; a backwards clock does not block it). For up to `MAX_DELETES_PER_PASS` (10) listed files, in parallel (`Promise.allSettled`), it re-reads `modifiedTime` and sends `DELETE` only if unchanged since the pull read it; this narrows, but cannot close, the race with the owner writing (Drive has no conditional delete). A 404 is done; any other failure is counted and logged once, never thrown.
-| `applyOperations(doc, ops, at)` / `mergeDeviceDocuments(docs)` | Pure: stamp queued ops into this device's file; keep the newest entry per record/field across files (tie → higher device id) and list deleted ids. |
-| `nextStamp(now, latestSeen)` | Pure: `max(now, latestSeen + 1)`, so a write is never stamped before anything already read. |
+| `isCloudConfigured`, `hasRestorableSession`, `onAuthChange`, `signInWithGoogle`, `signOut`, `deleteAllSyncedData`, `formatSignInError` | The kit's, unchanged. |
+| `saveUserProfile(uid, data)` | Queue profile fields. |
+| `loadTaskLabels()` / `saveTaskLabels(uid, labels)` | `profile.tasksLabels`, or `null` before any were saved. |
+| `loadAllItems(uid, mode)` | `{ items, deletedIds }` for `getCollectionName(mode)`, or `null` when Drive has never held one. |
+| `updateItem` / `deleteItem` / `batchSaveItems` | Queue writes; resolve once they land in Drive. The kit then calls `clearPendingIds` for ids with no newer write still queued. |
 
-Errors are `DriveSyncError { status, code }` (`signed-out`, `not-configured`,
-`gis-load-failed`, `corrupt-file`, `unsupported-version`, or a GIS code);
-callers flag the header's sync-error state.
-
-**Write path (pseudocode):**
-
-```
-enqueue(op):  if no session → reject signed-out
-              push op; start one timer (flushDelayMs, default 1.5 s)
-flush():      batch = queue; queue = []
-              with lock "kandone-drive-write":
-                own = GET kandone-<device>.json   (empty if missing; 404 → recreate;
-                                                    corrupt → new device id, new file)
-                at  = nextStamp(now, newest stamp seen in any read)
-                upload(applyOperations(own, batch, at))    # PATCH, or multipart create
-              resolve every op in batch  (or reject all on any failure)
-```
-
-Flushes run one at a time on a promise chain. A background flush never opens
-the token popup (the browser would block it): an expired token reports
-"signed out" instead.
+What the kit guarantees and KanDOne relies on: newest entry per record wins and
+deletes are kept as tombstones; bursts of edits are one upload; 429 and 5xx are
+retried; an unreadable file is skipped, any other read failure rejects the whole
+load; and a file idle for 90 days that holds no record's newest copy is deleted,
+at most ten per hourly pass. Errors are `DriveSyncError { status, code }`
+(`signed-out`, `offline`, `not-configured`, `gis-load-failed`, `corrupt-file`,
+`unsupported-version`, or a Google code).
 
 **Device file** `appDataFolder/kandone-<deviceId>.json`:
 
@@ -517,45 +482,15 @@ the token popup (the browser would block it): an expired token reports
     "<deletedId>": { "item": null, "at": 1700000000000 } } } }
 ```
 
-`item: null` is a delete tombstone, so it beats an older copy in another
-device's file. Session (`localStorage` `kandone_drive_session_v1`):
-`{ accessToken, expiresAt, user: { uid, email, displayName } }`.
+### 6.1a Android app
 
-**In the Android app** (`Capacitor.isNativePlatform()`), the composition root
-passes `nativeAuth = createNativeGoogleAuth(...)` and the token source changes;
-everything else is identical:
-
-| Behaviour | Browser | Android app |
-| --- | --- | --- |
-| Connect Drive | GIS popup | `nativeAuth.requestToken({ interactive: true })` — Android account sheet + Drive consent |
-| Token lapses | header reports signed out (timer at expiry − 60 s) | stays connected; renewed silently on the next Drive call (`interactive: false`), at expiry − 5 s, because the OS returns the same token until it has really expired |
-| Renewal fails | — | header reports signed out; no further silent attempt for 5 min, so queued saves don't each retry it |
-| `401` from Drive | session marked expired | renewed silently and the request retried once |
-| Stored session with a lapsed token at startup | not restorable | reported connected (`hasRestorableSession()` true); the first Drive call renews it, and only a failed renewal reports signed out |
-| `signOut()` | forget session | also signs the account out on the device |
-| `deleteAllSyncedData()` | revoke via Google's script | renews a lapsed token first, revokes with a `POST` to `oauth2.googleapis.com/revoke`, then also signs out on the device |
-
-`onAuthChange` listeners hear only a change of *who is connected* (user ↔
-signed out), never a token swap for the same user: TasksApp answers each report
-with a full pull-and-merge. Known limit: if Google needs fresh consent (e.g. the
-user revoked access), a silent renewal can show Google's consent screen.
-
-### 6.1a `nativeGoogleAuth.js`
-
-`createNativeGoogleAuth({ webClientId, fetchImpl, loadPlugin })` wraps
-`@capgo/capacitor-social-login` (loaded lazily, initialised once with
-`{ google: { webClientId, mode: 'online' } }`, retried if init fails).
-
-| Function | Does |
-| --- | --- |
-| `requestToken({ interactive: true })` | `login({ provider: 'google', options: { scopes: [drive.appdata, email, profile] } })` |
-| `requestToken({ interactive: false })` | `refresh(...)` then `getAuthorizationCode(...)` — no UI for a grant already given |
-| `signOut()` | `logout({ provider: 'google' })` |
-
-Both token paths call Google's `tokeninfo` for the real remaining lifetime (the
-plugin reports none, and may hand back a cached token part-way through its
-hour) and resolve `{ access_token, expires_in }`, or `null` when there is no
-usable token — driveSync turns that into `access_denied` / `signed-out`.
+When `Capacitor.isNativePlatform()`, the composition root passes
+`nativeAuth = createNativeGoogleAuth(...)` from `@joka-07/capacitor-auth`, which
+gets the Drive token from Android through `@capgo/capacitor-social-login`
+(loaded on demand). A lapsed token is then renewed without UI, so the user stays
+connected; in a browser it reports signed out and one click reconnects. Known
+limit: if Google needs fresh consent (e.g. the user revoked access), a silent
+renewal can show Google's consent screen.
 
 **Android project** (`android/`, generated by `npx cap add android`; the copied
 web build under `app/src/main/assets/public` is git-ignored):
@@ -718,7 +653,7 @@ write — Firestore is no longer used.
 - Manifest: name/short_name `KanDOne`, theme `#059669`, standalone display, icon
   set; precache globs cover `js,css,html,ico,png,svg`.
 - The Android sign-in plugin (`@capgo/capacitor-social-login`) is reached only
-  from `nativeGoogleAuth.js`, which runs inside the Capacitor shell. Its chunks
+  from `@joka-07/capacitor-auth`, which runs inside the Capacitor shell. Its chunks
   stay in `dist/` for the APK but are named `social-login-<hash>.js`
   (`chunkFileName` in `scripts/pwa-chunks.js`, set as `output.chunkFileNames`)
   and listed in Workbox `globIgnores` (`NATIVE_ONLY_PRECACHE_IGNORES`), so web
@@ -746,9 +681,8 @@ Unit tests under `src/__tests__/` import real modules (not re-implemented copies
 | `labelSync.test.js` | Local/cloud label & task merge, including offline edits and deletes, and dropping local copies of records deleted on another device |
 | `cloudPull.test.js` | Pulling the cloud keeps items added during the read and offline, uploads only what the cloud lacks, replays deletes, and leaves state untouched when the read fails |
 | `syncStatus.test.js` / `useOnlineStatus.test.jsx` | The header state table; the online flag following the browser events |
-| `pendingSync.test.js` | Change detection and the pending-write bookkeeping |
-| `driveSync.test.js` | Device-file parsing and newest-wins merge, sign-in (incl. popup opened inside the click) and token expiry, coalesced uploads to this device's own file only, pending-id clearing with a newer edit queued, 404 recovery, leaving an unreadable own file untouched, skipping another device's bad file, paginated listing, stamps after a clock running ahead, per-tab device ids without Web Locks, error paths (fake `fetch` and GIS); Android path: native sign-in without GIS, silent renewal at startup / expiry / on `401`, renewal that needs the user, device sign-out |
-| `nativeGoogleAuth.test.js` | Interactive vs silent token requests, lifetime from `tokeninfo`, `null` for missing/invalid/expired tokens, one-time plugin init with retry, device sign-out (fake plugin and `fetch`) |
+| `pendingSync.test.js` | The localStorage format existing users' unsynced edits are in |
+| `driveSync.test.js` | KanDOne's file names, tasks and labels on the kit's engine, releasing pending ids, deleting all synced data |
 | `localeParity.test.js` | en/he/fr key-set parity |
 | `AppErrorBoundary.test.jsx` | Crash UI / export path |
 | `storageKeys.e2eParity.test.js` | E2E seed fixtures match production keys |
