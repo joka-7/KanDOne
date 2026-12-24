@@ -47,6 +47,19 @@ function addDays(date, days) {
   return next;
 }
 
+/** Same day N months on, clamped to the month's end (31 Jan → 28 Feb, not 3 Mar). */
+function addMonths(date, months) {
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + months + 1, 0).getDate();
+  return new Date(date.getFullYear(), date.getMonth() + months, Math.min(date.getDate(), lastDay));
+}
+
+const startOfWeek = (date) => addDays(date, -date.getDay());
+
+/** Whole calendar weeks (Sunday-based) between two dates. */
+const weeksBetween = (from, to) => (
+  Math.round((startOfWeek(to) - startOfWeek(from)) / (7 * 86_400_000))
+);
+
 export function computeNextDueDate(routine, currentDueDate, fromDate = new Date()) {
   const safeRoutine = sanitizeRoutine(routine);
   if (!safeRoutine.enabled) return currentDueDate || '';
@@ -60,16 +73,14 @@ export function computeNextDueDate(routine, currentDueDate, fromDate = new Date(
   }
 
   if (safeRoutine.frequency === 'monthly') {
-    const nextDate = new Date(base);
-    nextDate.setMonth(nextDate.getMonth() + interval);
-    const next = formatDateOnly(nextDate);
+    const next = formatDateOnly(addMonths(base, interval));
     return isPastRoutineEnd(safeRoutine, next) ? '' : next;
   }
 
   const weekdays = new Set(safeRoutine.weekdays);
   let candidate = addDays(base, 1);
   for (let i = 0; i < 366; i += 1) {
-    if (weekdays.has(candidate.getDay())) {
+    if (weekdays.has(candidate.getDay()) && weeksBetween(base, candidate) % interval === 0) {
       const next = formatDateOnly(candidate);
       return isPastRoutineEnd(safeRoutine, next) ? '' : next;
     }
@@ -78,9 +89,20 @@ export function computeNextDueDate(routine, currentDueDate, fromDate = new Date(
   return '';
 }
 
-export function advanceRoutineTask(task) {
+/**
+ * The next occurrence that is not already in the past, so finishing a daily
+ * task that was a week late does not bring it back six days overdue.
+ */
+function nextUpcomingDueDate(routine, dueDate, now) {
+  const today = formatDateOnly(now);
+  let next = computeNextDueDate(routine, dueDate, now);
+  while (next && next < today) next = computeNextDueDate(routine, next, now);
+  return next;
+}
+
+export function advanceRoutineTask(task, now = new Date()) {
   if (!task?.routine?.enabled) return task;
-  const nextDue = computeNextDueDate(task.routine, task.dueDate);
+  const nextDue = nextUpcomingDueDate(task.routine, task.dueDate, now);
   if (!nextDue) {
     return {
       ...task,
@@ -100,9 +122,9 @@ export function advanceRoutineTask(task) {
   };
 }
 
-export function applyTaskStatusChange(task, newStatus) {
+export function applyTaskStatusChange(task, newStatus, now = new Date()) {
   if (newStatus === 'completed' && task?.routine?.enabled) {
-    return advanceRoutineTask({ ...task, status: 'completed' });
+    return advanceRoutineTask({ ...task, status: 'completed' }, now);
   }
   return { ...task, status: newStatus };
 }

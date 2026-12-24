@@ -36,6 +36,16 @@ const TASK_TYPE_IDS = new Set(TASK_TYPES);
 const STEP_STATUSES = new Set(['todo', 'in_progress', 'done', 'blocked']);
 const DURATION_UNITS = new Set(['minute', 'hour', 'day', 'month']);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const DATE_PREFIX_RE = /^\d{4}-\d{2}-\d{2}/;
+
+const isRecord = (row) => Boolean(row) && typeof row === 'object' && !Array.isArray(row);
+
+/** A calendar day (`YYYY-MM-DD`), or '' — free text here would reach every date view. */
+function sanitizeDueDate(value) {
+  const match = DATE_PREFIX_RE.exec(safeStr(value));
+  if (!match || Number.isNaN(new Date(match[0]).getTime())) return '';
+  return match[0];
+}
 
 // A device's tasks are one Drive file that every pull downloads whole, so an
 // unbounded text field makes every sync slower for every device. Worst case
@@ -75,7 +85,7 @@ function sanitizeCardColor(color) {
 /** Whitelist fields for the shared task/step label library (localStorage). */
 export function sanitizeTaskLabels(rows) {
   if (!Array.isArray(rows)) return [];
-  return rows.slice(0, 200).map((l) => ({
+  return rows.filter(isRecord).slice(0, 200).map((l) => ({
     id: l.id ? String(l.id).slice(0, 64) : generateId(),
     text: safeStr(l.text).slice(0, 60),
     color: HEX_COLOR_RE.test(l.color) ? l.color : '#64748b',
@@ -95,12 +105,12 @@ export function parseTaskLabelsStoragePayload(raw) {
 
 function sanitizeTaskSteps(steps) {
   if (!Array.isArray(steps)) return [];
-  return steps.slice(0, 200).map((s) => ({
+  return steps.filter(isRecord).slice(0, 200).map((s) => ({
     id: s.id ? String(s.id).slice(0, 64) : generateId(),
     title: safeStr(s.title).slice(0, MAX_TITLE_LEN),
     status: STEP_STATUSES.has(s.status) ? s.status : 'todo',
     notes: safeStr(s.notes).slice(0, MAX_STEP_NOTES_LEN),
-    dueDate: safeStr(s.dueDate),
+    dueDate: sanitizeDueDate(s.dueDate),
     duration: sanitizeDuration(s.duration),
     effort: sanitizeEffort(s.effort),
     labelIds: sanitizeLabelIds(s.labelIds),
@@ -110,7 +120,7 @@ function sanitizeTaskSteps(steps) {
 /** Whitelist fields for tasks mode (import + localStorage). */
 export function sanitizeTaskRecords(rows) {
   if (!Array.isArray(rows)) return [];
-  return rows.slice(0, 10000).map((t) => ({
+  return rows.filter(isRecord).slice(0, 10000).map((t) => ({
     id: t.id ? String(t.id).slice(0, 64) : generateId(),
     name: safeStr(t.name).slice(0, MAX_TITLE_LEN) || 'Unnamed',
     description: safeStr(t.description || '').slice(0, MAX_LONG_TEXT_LEN),
@@ -119,7 +129,7 @@ export function sanitizeTaskRecords(rows) {
     impact: TASK_IMPACTS.has(t.impact) ? t.impact : 'medium',
     urgency: TASK_URGENCIES.has(t.urgency) ? t.urgency : '',
     type: TASK_TYPE_IDS.has(t.type) ? t.type : '',
-    dueDate: safeStr(t.dueDate || ''),
+    dueDate: sanitizeDueDate(t.dueDate),
     dueTime: sanitizeDueTime(t.dueTime),
     duration: sanitizeDuration(t.duration),
     effort: sanitizeEffort(t.effort),

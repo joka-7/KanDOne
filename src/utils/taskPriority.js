@@ -13,7 +13,7 @@
  * it is the cheapest way to move the needle, and it is exactly what gets lost
  * in a date-sorted list.
  */
-import { getTaskDueDateTime } from './reminders.js';
+import { getTaskDeadline } from './reminders.js';
 import { parseDateOnly } from './recurrence.js';
 import { resolveEffortTier, DEFAULT_EFFORT_TIERS } from './effortScale.js';
 import { TASKS_TERMINAL_STATUSES } from '../statuses.js';
@@ -53,10 +53,10 @@ const BAND_THRESHOLDS = [
 
 /** Band → Tailwind classes. Literal strings so Tailwind keeps them. */
 export const BAND_STYLES = {
-  critical: { stripe: 'border-l-red-500', pill: 'bg-red-100 text-red-700 border-red-200' },
-  high: { stripe: 'border-l-amber-500', pill: 'bg-amber-100 text-amber-700 border-amber-200' },
-  medium: { stripe: 'border-l-sky-500', pill: 'bg-sky-100 text-sky-700 border-sky-200' },
-  low: { stripe: 'border-l-gray-300', pill: 'bg-gray-100 text-gray-600 border-gray-200' },
+  critical: { stripe: 'border-s-red-500', pill: 'bg-red-100 text-red-700 border-red-200' },
+  high: { stripe: 'border-s-amber-500', pill: 'bg-amber-100 text-amber-700 border-amber-200' },
+  medium: { stripe: 'border-s-sky-500', pill: 'bg-sky-100 text-sky-700 border-sky-200' },
+  low: { stripe: 'border-s-gray-300', pill: 'bg-gray-100 text-gray-600 border-gray-200' },
 };
 
 export const getBandStyle = (band) => BAND_STYLES[band] || BAND_STYLES.low;
@@ -77,8 +77,7 @@ function daysUntil(dueDate, now) {
 export function deriveUrgencyFromDate(task, now = new Date()) {
   if (!task?.dueDate) return '';
   if (!TASKS_TERMINAL_STATUSES.includes(task.status)) {
-    const dueAt = getTaskDueDateTime(task);
-    if (dueAt && dueAt.getTime() < now.getTime()) return 'overdue';
+    if (getTaskDeadline(task).getTime() <= now.getTime()) return 'overdue';
   }
   const days = daysUntil(task.dueDate, now);
   if (days <= 0) return 'now';
