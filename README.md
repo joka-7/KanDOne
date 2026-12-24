@@ -2,8 +2,8 @@
 
 A standalone Kanban task-management app — ported from the **Tasks mode** of JobFlowTracker into its own repo.
 
-Plan work as tasks with sub-steps, and see the same data seven ways: a Kanban
-board, a filterable list/edit view, a priority ranking, a by-type breakdown, a
+Plan work as tasks with sub-steps, and see the same data eight ways: a Kanban
+board, a My Day list, a filterable list/edit view, a priority ranking, a by-type breakdown, a
 timeline, a calendar, and stats — with optional AI coaching and sync to
 your own Google Drive. Offline-first (localStorage), installable as a PWA, and localized in
 English, Hebrew (RTL) and French.
@@ -13,6 +13,14 @@ English, Hebrew (RTL) and French.
 ### Kanban board with labels, routines & reminders
 
 ![Kanban board showing a routine task with label, due time, and reminder badges](docs/images/board-with-routine-task.png)
+
+### My Day — what is late, what is due today, what comes next
+
+![My Day view with overdue, today and next 7 days sections](docs/images/my-day.png)
+
+### Dark theme
+
+![Kanban board in the dark theme](docs/images/board-dark.png)
 
 ### Task form — routines, due time & reminders (Phase B)
 
@@ -67,13 +75,15 @@ npx playwright test e2e/screenshots.spec.js
 
 | Area | Capabilities |
 | --- | --- |
-| **Core** | Kanban board, list/edit, priority ranking, by-type grouping, timeline, calendar, statistics |
+| **Core** | Kanban board, My Day (overdue, today, next 7 days), list/edit, priority ranking, by-type grouping, timeline, calendar, statistics |
 | **Steps** | Sub-tasks with status cycling (`todo → in_progress → done → blocked`) |
 | **Phase A** | Custom labels & colors, per-task card color, estimated duration, label filter & stats |
 | **Phase B** | Optional due time, recurring routine tasks (daily/weekly/monthly), browser reminders |
-| **UX** | Overdue highlighting; Undo toast for delete task/step/label and import overwrite |
+| **Quick add** | Type "Pay rent tomorrow 17:00" in English, Hebrew or French; date, time, priority and known labels are picked out as chips you can reject |
+| **Make it yours** | Light, dark or automatic theme; choose, hide and order screens; start screen; hidden board columns; small cards. Saved per device |
+| **UX** | One-tap complete and postpone; overdue highlighting; Undo toast for completing, postponing, deleting and import overwrite; bottom navigation on phones; shortcuts `Q` (quick add), `N` (new task), `/` (search) on any keyboard layout |
 | **Data** | Auto-save to `localStorage`, JSON backup (tasks + labels), optional sync to your own Google Drive |
-| **AI** | Task coach, template sessions, goals finder (bring-your-own API key) |
+| **AI** | Task coach that knows your open tasks (can be turned off) and proposes changes you tick and apply; template sessions; goals finder (bring-your-own API key) |
 | **PWA** | Installable, works offline once loaded |
 | **Android** | Native app (Capacitor) with Android's own Google sign-in — [download the latest APK](https://github.com/joka-7/KanDOne/releases/latest/download/KanDOne.apk) |
 | **A11y / i18n** | `html` lang/dir sync, en/he/fr with locale parity tests, dialog focus trapping |
@@ -82,7 +92,8 @@ npx playwright test e2e/screenshots.spec.js
 
 Mark a task as a **routine** and choose daily, weekly (with weekday picker), or monthly
 recurrence. When the task is moved to **Completed** (board drag or save), KanDOne resets
-its steps, keeps it **Active**, and advances the due date to the next occurrence.
+its steps, keeps it **Active**, and advances the due date to the next occurrence that is
+still ahead. A routine on the 31st lands on the last day of shorter months.
 
 ### Reminders
 
@@ -122,7 +133,7 @@ cd android && ./gradlew assembleDebug   # debug build; Google sign-in needs the 
 
 ## Documentation
 
-- [High Level Design (HLD)](docs/HLD.md) — architecture, flows, integrations, audit A–I summary
+- [High Level Design (HLD)](docs/HLD.md) — architecture, flows, integrations
 - [Low Level Design (LLD)](docs/LLD.md) — modules, data shapes, function map
 
 ## Project layout

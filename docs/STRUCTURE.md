@@ -8,6 +8,9 @@ to refresh it, and never edit between the markers by hand.
 ```text
 KanDOne/
 ├── .github/
+│   ├── ISSUE_TEMPLATE/
+│   │   ├── bug.yml
+│   │   └── feature.yml
 │   ├── workflows/
 │   │   ├── android.yml
 │   │   ├── ci.yml
@@ -108,9 +111,11 @@ KanDOne/
 ├── docs/
 │   ├── images/                        # Screenshots referenced from README.md
 │   │   ├── ai-coach.png
+│   │   ├── board-dark.png
 │   │   ├── board-with-routine-task.png
 │   │   ├── calendar-view.png
 │   │   ├── list-view.png
+│   │   ├── my-day.png
 │   │   ├── phase-b-task-form.png
 │   │   ├── priority-view.png
 │   │   ├── stats-by-label.png
@@ -130,6 +135,7 @@ KanDOne/
 │   ├── dark-mode.spec.js
 │   ├── helpers.js
 │   ├── onboarding.spec.js
+│   ├── personal-workspace.spec.js
 │   ├── privacy.spec.js
 │   ├── screenshots.spec.js
 │   ├── signed-in.spec.js
@@ -160,12 +166,15 @@ KanDOne/
 │   │   ├── TasksApp.logic.test.js
 │   │   ├── aiAssistant.test.js
 │   │   ├── androidApk.test.js
+│   │   ├── assistantActions.test.js
 │   │   ├── boardOrder.test.js
 │   │   ├── cloudPull.test.js
 │   │   ├── csp.parity.test.js
+│   │   ├── dayPlan.test.js
 │   │   ├── driveSync.test.js
 │   │   ├── effortScale.test.js
 │   │   ├── focusPull.test.js
+│   │   ├── labelColors.test.js
 │   │   ├── labelSync.test.js
 │   │   ├── localeParity.test.js
 │   │   ├── nativeGoogleAuth.test.js
@@ -173,6 +182,7 @@ KanDOne/
 │   │   ├── phaseB.test.js
 │   │   ├── promptSafety.test.js
 │   │   ├── pwaChunks.test.js
+│   │   ├── quickAdd.test.js
 │   │   ├── reminders.test.js
 │   │   ├── sanitize.test.js
 │   │   ├── storageKeys.e2eParity.test.js
@@ -182,14 +192,18 @@ KanDOne/
 │   │   ├── taskTypes.test.js
 │   │   ├── useBackClose.test.jsx
 │   │   ├── useOnlineStatus.test.jsx
-│   │   └── useStorageSync.test.jsx
+│   │   ├── useStorageSync.test.jsx
+│   │   └── viewPrefs.test.js
 │   ├── components/
 │   │   ├── APIKeySettings.jsx         # User-supplied LLM provider API key settings
 │   │   ├── AppBrandMark.jsx           # App logo/brand mark
 │   │   ├── AppErrorBoundary.jsx       # Root crash handler: reload + export data
+│   │   ├── AssistantSuggestions.jsx   # AI proposals the user ticks and applies
 │   │   ├── CalendarView.jsx           # Calendar view
 │   │   ├── CardColorPicker.jsx        # Card color picker
 │   │   ├── ChatModal.jsx              # AI coach chat UI
+│   │   ├── CompleteButton.jsx         # Round done/reopen button
+│   │   ├── DisplaySettings.jsx        # Theme, screens, board and account preferences dialog
 │   │   ├── EffortPicker.jsx
 │   │   ├── GithubIcon.jsx
 │   │   ├── KanbanBoard.jsx
@@ -197,8 +211,10 @@ KanDOne/
 │   │   ├── Onboarding.jsx             # First-run onboarding flow
 │   │   ├── PriorityBadge.jsx
 │   │   ├── PriorityView.jsx
+│   │   ├── QuickAddBar.jsx            # One-line task entry with rejectable chips
 │   │   ├── RoutineReminderFields.jsx  # Recurring-schedule + reminder form fields
 │   │   ├── TemplateLibrary.jsx        # Task template library
+│   │   ├── TodayView.jsx              # My Day view: overdue, today, next 7 days
 │   │   ├── TypeBadge.jsx
 │   │   ├── TypePicker.jsx
 │   │   └── TypeView.jsx
@@ -208,7 +224,8 @@ KanDOne/
 │   │   ├── useBackClose.js
 │   │   ├── useModalA11y.js            # Dialog accessibility helpers
 │   │   ├── useOnlineStatus.js
-│   │   └── useStorageSync.js
+│   │   ├── useStorageSync.js
+│   │   └── useViewPrefs.js            # This device's display preferences and theme
 │   ├── locales/                       # I18n translation files: English, Hebrew, French
 │   │   ├── templateQuestions/
 │   │   │   ├── en.js
@@ -222,14 +239,17 @@ KanDOne/
 │   │   └── coachPrompts.js
 │   ├── utils/
 │   │   ├── androidApk.js
+│   │   ├── assistantActions.js        # AI proposal protocol: parse, validate, apply
 │   │   ├── boardOrder.js
 │   │   ├── cloudPull.js
+│   │   ├── dayPlan.js                 # Which tasks belong to each My Day section
 │   │   ├── effortScale.js
 │   │   ├── focusPull.js
 │   │   ├── labelColors.js
 │   │   ├── labelSync.js               # Label sync logic
 │   │   ├── pendingSync.js
 │   │   ├── promptSafety.js            # AI prompt input sanitization
+│   │   ├── quickAdd.js                # Typed line to task fields, in English, Hebrew and French
 │   │   ├── recurrence.js              # Recurring-schedule (routine) logic
 │   │   ├── reminders.js               # Reminder scheduling logic
 │   │   ├── saveFile.js
@@ -237,7 +257,8 @@ KanDOne/
 │   │   ├── taskHelpers.js             # Pure task/display logic
 │   │   ├── taskPriority.js
 │   │   ├── taskTypes.js
-│   │   └── templateQuestions.js
+│   │   ├── templateQuestions.js
+│   │   └── viewPrefs.js               # Display preference shape, sanitising and view order
 │   ├── App.jsx
 │   ├── TasksApp.jsx                   # Main UI + state — board/list/timeline/calendar/stats views
 │   ├── driveSync.js                   # Optional sync to the user's own Google Drive (appDataFolder)

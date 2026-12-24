@@ -1,9 +1,35 @@
 import { delimUserField } from '../utils/promptSafety';
+import { formatDateOnly } from '../utils/recurrence';
+import { sortByScore } from '../utils/taskPriority';
+import { TASKS_TERMINAL_STATUSES } from '../statuses';
 
 // Prompt text only — kept apart from aiAssistant so the board can build a
 // prompt without pulling the provider SDK into the first page load.
 
 const LANG = { en: 'Respond in English.', he: 'ענה בעברית.', fr: 'Réponds en français.' };
+
+/** Enough for a real backlog while keeping the prompt small for free-tier models. */
+const MAX_CONTEXT_TASKS = 60;
+
+/**
+ * What the assistant needs to talk about the user's own tasks: today's date and
+ * the open tasks, most pressing first, each with the id a suggestion refers to.
+ */
+export function getTaskContextPrompt(tasks = [], language = 'en', now = new Date()) {
+  const open = sortByScore(tasks.filter((task) => !TASKS_TERMINAL_STATUSES.includes(task.status)), { now })
+    .slice(0, MAX_CONTEXT_TASKS)
+    .map((task) => [
+      `- id ${task.id}: ${delimUserField(task.name, 120)}`,
+      task.status,
+      `priority ${task.priority}`,
+      task.dueDate && `due ${task.dueDate}${task.dueTime ? ` ${task.dueTime}` : ''}`,
+    ].filter(Boolean).join(', '));
+  const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(now);
+  return `Today is ${weekday}, ${formatDateOnly(now)}.
+${open.length ? `The user's open tasks:\n${open.join('\n')}` : 'No task list was shared with you.'}
+
+${LANG[language] || LANG.en}`;
+}
 
 export function getGoalsTasksSystemPrompt(tasks = [], language = 'en') {
   const langInstruction = LANG[language] || LANG.en;

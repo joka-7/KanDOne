@@ -18,7 +18,7 @@ import { CSS } from '@dnd-kit/utilities';
 import {
   Calendar, GripVertical, AlertCircle, Repeat, Bell,
 } from 'lucide-react';
-import { STATUSES_TASKS } from '../statuses';
+import { STATUSES_TASKS, TASKS_TERMINAL_STATUSES } from '../statuses';
 import { LabelChipsReadOnly } from './LabelPicker';
 import {
   safeStr, getNextPendingStep, formatDate, isTaskOverdue,
@@ -30,6 +30,7 @@ import { DEFAULT_EFFORT_TIERS } from '../utils/effortScale';
 import { EffortChip } from './EffortPicker';
 import PriorityBadge from './PriorityBadge';
 import TypeBadge from './TypeBadge';
+import CompleteButton from './CompleteButton';
 
 const PRIORITY_COLORS = {
   high: 'bg-red-100 text-red-700 border-red-200',
@@ -53,7 +54,7 @@ function BoardColumn({ statusId, colorClass, label, count, emptyLabel, children,
       data-board-column={statusId}
       role="region"
       aria-label={label}
-      className={`board-column w-full sm:w-72 sm:flex-shrink-0 flex flex-col sm:h-full bg-white rounded-2xl shadow-sm border overflow-hidden ${
+      className={`board-column w-full sm:w-72 xl:w-auto xl:flex-1 xl:max-w-md flex-shrink-0 xl:flex-shrink xl:min-w-0 flex flex-col sm:h-full bg-white rounded-2xl shadow-sm border overflow-hidden ${
         isOver ? 'border-emerald-400 ring-2 ring-emerald-200' : 'border-gray-100'
       }`}
     >
@@ -62,12 +63,12 @@ function BoardColumn({ statusId, colorClass, label, count, emptyLabel, children,
           <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold border ${colorClass}`}>
             {label}
           </span>
-          <span className="text-gray-400 text-xs sm:text-sm font-medium">{count}</span>
+          <span className="text-gray-500 text-xs sm:text-sm font-medium">{count}</span>
         </div>
       </div>
       <div className="p-2 sm:p-3 space-y-2 sm:space-y-3 sm:flex-1 sm:overflow-y-auto sm:custom-scrollbar sm:min-h-[80px]">
         {count === 0 && (
-          <div className="text-center text-xs text-gray-300 italic py-4">{emptyLabel}</div>
+          <div className="text-center text-xs text-gray-500 py-4">{emptyLabel}</div>
         )}
         <SortableContext
           id={columnDroppableId(statusId)}
@@ -83,13 +84,15 @@ function BoardColumn({ statusId, colorClass, label, count, emptyLabel, children,
 
 function SortableTaskCard({
   task, labels, lang, tt, t, onOpen, renderProgressBar,
-  tiers = DEFAULT_EFFORT_TIERS, isRTL = false,
+  tiers = DEFAULT_EFFORT_TIERS, compact, onToggleComplete,
 }) {
   const {
     attributes, listeners, setNodeRef, transform, transition, isDragging,
   } = useSortable({
     id: String(task.id),
     data: { type: 'task', status: task.status },
+    // A group, not a button: the card holds a button of its own.
+    attributes: { role: 'group' },
   });
 
   const style = {
@@ -101,6 +104,7 @@ function SortableTaskCard({
   const overdue = isTaskOverdue(task);
   const next = getNextPendingStep(task);
   const priority = scoreTask(task, { tiers });
+  const finished = TASKS_TERMINAL_STATUSES.includes(task.status);
 
   return (
     <div
@@ -110,19 +114,26 @@ function SortableTaskCard({
       data-testid="board-task-card"
       aria-label={`${safeStr(task.name)}. ${tt('board.dragHandle', 'Drag to reorder')}`}
       onClick={() => onOpen(task.id)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && event.target === event.currentTarget) onOpen(task.id);
+      }}
       // A long press on a phone otherwise opens the text-selection / context menu,
       // which cancels the touch before the drag starts.
       onContextMenu={(event) => event.preventDefault()}
-      className={`${task.cardColor ? '' : 'bg-white'} border rounded-xl p-2.5 sm:p-3 cursor-grab active:cursor-grabbing hover:shadow-md hover:border-emerald-300 active:bg-emerald-50/50 transition-shadow group touch-manipulation select-none [-webkit-touch-callout:none] ${
-        isRTL ? 'border-r-4' : 'border-l-4'
-      } ${getBandStyle(priority.band).stripe} ${
+      className={`${task.cardColor ? 'theme-light' : 'bg-white'} border rounded-xl p-2.5 sm:p-3 cursor-grab active:cursor-grabbing hover:shadow-md hover:border-emerald-300 active:bg-emerald-50/50 transition-shadow group touch-manipulation select-none [-webkit-touch-callout:none] border-s-4 ${getBandStyle(priority.band).stripe} ${
         overdue ? 'border-red-300' : 'border-gray-200'
       } ${isDragging ? 'z-10 shadow-lg' : ''}`}
       {...attributes}
       {...listeners}
     >
       <div className="flex items-start justify-between gap-2 mb-1">
-        <p className="font-semibold text-gray-800 text-xs sm:text-sm leading-snug flex-1">{safeStr(task.name)}</p>
+        <CompleteButton
+          done={task.status === 'completed'}
+          taskName={safeStr(task.name)}
+          onToggle={() => onToggleComplete(task.id)}
+          tt={tt}
+        />
+        <p className={`font-semibold text-sm leading-snug flex-1 min-w-0 break-words ${finished ? 'line-through text-gray-500' : 'text-gray-800'}`}>{safeStr(task.name)}</p>
         <span
           className="text-gray-300 shrink-0 -mt-1 -me-1 p-2 rounded touch-none"
           aria-hidden="true"
@@ -131,24 +142,24 @@ function SortableTaskCard({
           <GripVertical size={16} />
         </span>
       </div>
-      <div className="flex flex-wrap items-center gap-1">
-        <PriorityBadge priority={priority} tt={tt} />
+      {!compact && <div className="flex flex-wrap items-center gap-1">
+        {!finished && <PriorityBadge priority={priority} tt={tt} />}
         <EffortChip effort={task.effort?.value ? task.effort : task.duration} tt={tt} tiers={tiers} />
         <TypeBadge type={task.type} tt={tt} />
-        {task.priority && (
+        {task.priority === 'high' && (
           <span className={`inline-block text-xs px-1.5 py-0.5 rounded border font-medium ${PRIORITY_COLORS[task.priority]}`}>
             {t(`priority.${task.priority}`, task.priority)}
           </span>
         )}
-      </div>
+      </div>}
       {task.dueDate && (
-        <div className={`flex items-center gap-1 text-xs mt-1 ${overdue ? 'text-red-600 font-semibold' : 'text-gray-400'}`}>
+        <div className={`flex items-center gap-1 text-xs mt-1 ${overdue ? 'text-red-700 font-semibold' : 'text-gray-500'}`}>
           {overdue ? <AlertCircle size={10} /> : <Calendar size={10} />}
           {formatDueDateTime(task.dueDate, task.dueTime, lang, formatDate)}
           {overdue && <span>· {tt('overdue', 'Overdue')}</span>}
         </div>
       )}
-      {(task.routine?.enabled || task.reminder?.enabled) && (
+      {!compact && (task.routine?.enabled || task.reminder?.enabled) && (
         <div className="flex items-center gap-2 mt-1">
           {task.routine?.enabled && (
             <Repeat size={10} className="text-violet-500" aria-label={tt('routine.badge', 'Routine')} />
@@ -158,15 +169,15 @@ function SortableTaskCard({
           )}
         </div>
       )}
-      {(task.labelIds || []).length > 0 && (
+      {!compact && (task.labelIds || []).length > 0 && (
         <div className="mt-1.5">
           <LabelChipsReadOnly labels={labels} labelIds={task.labelIds} />
         </div>
       )}
-      {typeof renderProgressBar === 'function' ? renderProgressBar(task) : null}
-      {next && (
+      {!compact && renderProgressBar(task)}
+      {!compact && !finished && next && (
         <div className="mt-2 text-xs text-gray-500 truncate">
-          <span className="text-gray-400">{tt('detail.nextStep', 'Next')}: </span>
+          <span>{tt('detail.nextStep', 'Next')}: </span>
           {safeStr(next.title)}
         </div>
       )}
@@ -207,7 +218,9 @@ export default function KanbanBoard({
   onBoardDragEnd,
   renderProgressBar,
   tiers = DEFAULT_EFFORT_TIERS,
-  isRTL = false,
+  hiddenColumns = [],
+  compact = false,
+  onToggleComplete,
 }) {
   const [activeId, setActiveId] = useState(null);
 
@@ -264,7 +277,7 @@ export default function KanbanBoard({
       onDragCancel={() => setActiveId(null)}
     >
       <div className="flex-1 overflow-x-auto p-3 sm:p-6 bg-slate-50 min-h-0 flex flex-col sm:flex-row gap-4 sm:gap-6">
-        {STATUSES_TASKS.map((status) => {
+        {STATUSES_TASKS.filter((status) => !hiddenColumns.includes(status.id)).map((status) => {
           const columnTasks = tasksByStatus[status.id] || [];
           const itemIds = columnTasks.map((task) => String(task.id));
           return (
@@ -288,7 +301,8 @@ export default function KanbanBoard({
                   onOpen={onOpenTask}
                   renderProgressBar={renderProgressBar}
                   tiers={tiers}
-                  isRTL={isRTL}
+                  compact={compact}
+                  onToggleComplete={onToggleComplete}
                 />
               ))}
             </BoardColumn>
@@ -298,7 +312,7 @@ export default function KanbanBoard({
       <DragOverlay dropAnimation={null}>
         {activeTask ? (
           <div
-            className={`${activeTask.cardColor ? '' : 'bg-white'} border border-emerald-400 rounded-xl p-2.5 sm:p-3 shadow-xl cursor-grabbing max-w-[18rem]`}
+            className={`${activeTask.cardColor ? 'theme-light' : 'bg-white'} border border-emerald-400 rounded-xl p-2.5 sm:p-3 shadow-xl cursor-grabbing max-w-[18rem]`}
             style={activeTask.cardColor ? { backgroundColor: activeTask.cardColor } : undefined}
           >
             <p className="font-semibold text-gray-800 text-sm">{safeStr(activeTask.name)}</p>

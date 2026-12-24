@@ -29,6 +29,7 @@ src/
 ├── usePwaInstall.js            # PWA install prompt hook
 ├── hooks/
 │   ├── useModalA11y.js         # dialog role, focus trap, Escape, restore focus
+│   ├── useViewPrefs.js         # this device's display preferences + theme on <html>
 │   ├── useBackClose.js         # Back closes an open overlay instead of leaving the app
 │   ├── useOnlineStatus.js      # the browser's online/offline flag
 │   └── useStorageSync.js       # follow another tab's localStorage writes and removals
@@ -38,6 +39,11 @@ src/
 ├── components/
 │   ├── AppErrorBoundary.jsx    # root crash UI: reload + export local data
 │   ├── ChatModal.jsx           # AI chat/coach UI + streaming state machine
+│   ├── AssistantSuggestions.jsx # proposals the user ticks and applies
+│   ├── TodayView.jsx           # My Day: overdue, today, next 7 days
+│   ├── QuickAddBar.jsx         # one-line task entry with rejectable chips
+│   ├── CompleteButton.jsx      # the round done/reopen button
+│   ├── DisplaySettings.jsx     # "Make it yours": theme, screens, board, assistant, account (lazy)
 │   ├── CalendarView.jsx        # month grid + day detail (lazy-loaded)
 │   ├── APIKeySettings.jsx      # AI provider/key settings (lazy)
 │   ├── TemplateLibrary.jsx     # coaching prompt catalog (lazy)
@@ -49,6 +55,10 @@ src/
 ├── utils/
 │   ├── androidApk.js           # latest-APK URL and the Android-browser check
 │   ├── taskHelpers.js          # pure task/display helpers (tested)
+│   ├── quickAdd.js             # typed line → name, date, time, priority, labels (en/he/fr)
+│   ├── dayPlan.js              # which tasks belong to each My Day section
+│   ├── viewPrefs.js            # display preference shape, sanitising, view order
+│   ├── assistantActions.js     # AI proposal protocol: parse, validate, apply
 │   ├── labelSync.js            # merge local/cloud label & task libraries
 │   ├── pendingSync.js          # record ids changed locally but not yet in the cloud
 │   ├── focusPull.js            # minimum gap between tab-focus pulls
@@ -100,7 +110,7 @@ labelSync, phaseB, AppErrorBoundary, storage key e2e parity, …).
 | `tasks` | The task array; lazily initialised from `localStorage` via `parseTaskStoragePayload` + `filterItemsForMode`. |
 | `selectedId` / `isEditing` | Which task is open and whether the form is in edit mode. |
 | `formData` | Working copy for the add/edit form (`makeInitialTask()` default). |
-| `activeTab` | Current view: `board \| list \| timeline \| calendar \| stats`. |
+| `activeTab` | Current view: `board \| today \| list \| calendar \| priority \| type \| timeline \| stats`; starts on `viewPrefs.startView`. |
 | `searchQuery` / `statusFilter` | List filters. |
 | `toast` / `isSaved` / `syncing` | Transient UI feedback; `toast` is `{ message, undo? }` for optional Undo. |
 | `user` | `{ uid, email, displayName }` from `driveSync.js` (or `null`). |
@@ -118,7 +128,7 @@ Refs: `dragTaskId` (current drag), `fileInputRef` (import), `isSavingRef`
 | persist (`[tasks]`) | Writes `JSON.stringify(tasks)` to the tasks key; flips `isSaved` false→true after 800ms to drive the header badge. |
 | AI init (`[]`) | Reads `aiProvider/aiApiKey/aiModel/ollamaUrl` from `localStorage` and calls `initAI`. |
 | auth (`[]`) | Subscribes via `onAuthChange`; on login saves profile, loads cloud tasks, merges into state, toasts. Returns unsub. |
-| keyboard (`[openNewForm]`) | Global shortcuts: `n`=new task, `Esc`=close (ignored while typing in inputs). |
+| keyboard (`[openNewForm]`) | Global shortcuts by physical key (`event.code`), so they work on a Hebrew layout: `Q`=quick add, `N`=new task, `/`=search, `Esc`=close (ignored while typing in inputs). |
 | history (`[]`) | `popstate` listener restores `activeTab`/`selectedId` for browser back/forward. |
 
 ### 3.3 Persistence & CRUD helpers
@@ -170,11 +180,13 @@ Board/list/detail also call `isTaskOverdue(task)` to style past-due, non-termina
 
 `TasksApp` returns a header (brand, save badge, add, auth, install, language,
 export/import, template/goals/settings/welcome buttons + mobile overflow menu),
-a tab bar, and the active view. Render helpers:
+one `<nav>` (a tab strip from `md` up, a bottom bar with four screens and More on
+a phone), the quick-add bar, and the active view. Render helpers:
 
 - `renderBoard()` — one column per non-empty status; draggable cards showing
   priority, due date/time (overdue styling), label chips, routine/reminder icons,
   card color, `renderProgressBar`, and next pending step.
+- `<TodayView/>` — sections from `buildDayPlan`; complete, do today, move to tomorrow.
 - `renderList()` — master/detail: searchable/filterable list (paginated with
   "Load more") + `renderDetailPanel()`. Mobile shows list *or* detail with a
   back button.
@@ -278,7 +290,8 @@ Caps: ≤10,000 tasks per import, ≤200 steps per task, string coercion via
 - `safeStr(val)` — null-safe string coercion (objects → JSON).
 - `sanitizeTaskSteps(steps)` — whitelist step fields, validate status, cap 200.
 - `sanitizeTaskLabels(rows)` / `parseTaskLabelsStoragePayload(raw)` — label library.
-- `sanitizeTaskRecords(rows)` — whitelist task fields, validate status/priority,
+- `sanitizeTaskRecords(rows)` — whitelist task fields, validate status/priority/due date,
+  skip rows that are not objects (one bad row must not cost the rest),
   cap 10,000; the single source of truth for a well-formed task.
 - `parseTaskStoragePayload(raw)` — parse localStorage JSON → sanitized tasks (`[]`
   on any error).
@@ -377,12 +390,35 @@ set of reflective `questions` used to seed a guided AI session.
 ### 5.9 `utils/recurrence.js`
 - `sanitizeRoutine(routine)` — defaults and caps for routine config.
 - `computeNextDueDate(routine, currentDueDate)` — next `YYYY-MM-DD`.
-- `advanceRoutineTask(task)` — reset steps, clear `lastReminderKey`, set next due.
-- `applyTaskStatusChange(task, newStatus)` — applies routine advance when completing.
+- `advanceRoutineTask(task, now)` — reset steps, clear `lastReminderKey`, set the next due
+  date that is not already past. Monthly routines clamp to the last day of short months;
+  weekly ones honour `interval`.
+- `applyTaskStatusChange(task, newStatus, now)` — applies routine advance when completing.
+
+### 5.9a `utils/quickAdd.js`
+- `parseQuickAdd(text, { now, labels, ignore })` — words for days, weekdays, dates, times
+  and high priority in all three languages at once, plus the user's own label names. What
+  is recognised leaves the name; a field in `ignore` stays as text.
+
+### 5.9b `utils/viewPrefs.js` and theming
+- Preferences: `theme`, `viewOrder`, `hiddenViews`, `startView`, `hiddenColumns`,
+  `compactCards`, `assistantSeesTasks`, stored under `kandoneViewPrefsV1`, never synced.
+  `sanitizeViewPrefs` fills gaps, so a stored value from an older version still loads;
+  the list screen cannot be hidden because the task form lives there.
+- The dark theme swaps colour values, not classes: `tailwind.config.js` resolves neutrals
+  and pale tints to CSS variables that `.dark` redefines. `.theme-light` restores the light
+  values inside surfaces that keep their own colour (header, coloured cards, calendar).
+
+### 5.9c `utils/assistantActions.js`
+- `ASSISTANT_ACTION_PROTOCOL` — the instruction added to the coach's system prompt.
+- `parseAssistantReply(reply, tasks)` — splits a reply into text and valid proposals.
+- `applyAssistantActions(tasks, actions)` — pure; returns the next task list.
 
 ### 5.10 `utils/reminders.js`
 - `sanitizeDueTime` / `sanitizeReminder` — validate time and reminder offsets.
 - `getTaskDueDateTime(task)` — combine `dueDate` + `dueTime` (default 09:00).
+- `getTaskDeadline(task)` — due time, or the end of the due day when there is none; what
+  `isTaskOverdue` and the priority score compare against.
 - `shouldNotifyTask(task, now)` — window check + dedupe via `lastReminderKey`.
 - `requestReminderPermission()` — wraps `Notification.requestPermission()`.
 
@@ -395,7 +431,7 @@ set of reflective `questions` used to seed a guided AI session.
   restore focus on close (used by settings/templates/onboarding).
 - `hooks/useBackClose.js` — `useBackClose(isOpen, close, id)`: opening pushes a history entry, Back
   pops it and calls `close`, closing by other means removes the entry. `TasksApp` uses it for the
-  task form, templates, AI settings, chat, goals finder and mobile menu; tab and task selection
+  task form, templates, AI settings, chat, goals finder, display settings and mobile menu; tab and task selection
   use `navigateTo`, and the first history entry is given a state so Back reaches it.
 - `hooks/useOnlineStatus.js` — `useOnlineStatus()`: `navigator.onLine`, following the
   `online` / `offline` window events.
@@ -558,7 +594,7 @@ validation live in `modeldispatcher-browser-agent`; this file keeps app state.
 - **Message normalisation** — `buildApiMessages(uiMessages, {appendSimBegin})`
   delegates to the agent's `buildMessages` (role validation, user-first
   ordering, `__sim_start__` dropped).
-- **Streaming** — `streamChat(messages, systemPrompt, onChunk)` rate-limits, then
+- **Streaming** — `streamChat(messages, systemPrompt, onChunk, { signal })` rate-limits, then
   calls the agent's `streamComplete` with the configured provider list.
 - **System prompt** — `getGoalsTasksSystemPrompt(tasks, lang)` is in
   `services/coachPrompts.js`; every user-controlled field goes through
@@ -596,6 +632,11 @@ The AI chat surface and its streaming state machine.
   user bubble.
 - **Auto-start** — when `autoStart` and AI is ready, fires `SIM_TRIGGER` once
   (150ms debounce, generation-guarded) so template/goals sessions open talking.
+- Replies are shown through `parseAssistantReply`; proposals render as
+  `AssistantSuggestions`, and Apply calls `onApplyActions`. With task
+  access off, `contextTasks` holds only the task that is open, if any.
+- `conversations` (a `Map` held by `TasksApp`) keeps each chat until the page reloads, so
+  closing the window does not lose it; New chat clears it and Stop aborts the stream.
 - **`sessionKey` effect** resets all chat state so reused modal instances start
   clean per task/session.
 - Presentational `Message` renders `**bold**` via `MarkdownText`, a streaming
@@ -698,6 +739,7 @@ Unit tests under `src/__tests__/` import real modules (not re-implemented copies
 | `taskHelpers.test.js` / `TasksApp.logic.test.js` | `cycleStepStatus`, progress, merge/save, calendar/timeline builders, `isTaskOverdue`, date formatting |
 | `sanitize.test.js` | Hostile/malformed import & label payloads |
 | `phaseB.test.js` | Routines + reminder timing |
+| `quickAdd.test.js`, `dayPlan.test.js`, `viewPrefs.test.js`, `assistantActions.test.js`, `labelColors.test.js` | One file per module of the same name |
 | `labelSync.test.js` | Local/cloud label & task merge, including offline edits and deletes, and dropping local copies of records deleted on another device |
 | `cloudPull.test.js` | Pulling the cloud keeps items added during the read and offline, uploads only what the cloud lacks, replays deletes, and leaves state untouched when the read fails |
 | `syncStatus.test.js` / `useOnlineStatus.test.jsx` | The header state table; the online flag following the browser events |
@@ -721,7 +763,7 @@ event builders) pure and tested; when changing the task/step schema, update
 ---
 
 ## 13. Cross-References
-- Architecture, flows, requirements, audit A–I → [HLD](./HLD.md)
+- Architecture, flows, requirements → [HLD](./HLD.md)
 - Status/collection/key rules → `src/statuses.js`
 - Data whitelisting → `src/sanitize.js`
 - Pure task helpers → `src/utils/taskHelpers.js`

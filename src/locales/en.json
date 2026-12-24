@@ -52,12 +52,13 @@
     "syncNow": "Sync Now",
     "syncNowRetry": "Retry sync",
     "syncErrorBadge": "Sync issue",
-    "syncErrorTooltip": "Last cloud sync failed — use \"Retry sync\". (Clicking this button disconnects.)",
+    "syncErrorTooltip": "Last cloud sync failed. Press to retry.",
     "androidApp": "Android app",
     "androidAppTooltip": "Download the Android app (APK). Open the file on your phone to install it.",
     "pendingChanges": "Waiting to sync: {{count}}",
     "offline": "Offline",
-    "offlineTooltip": "No connection to Google Drive. Your changes are saved on this device and will sync when you are back online."
+    "offlineTooltip": "No connection to Google Drive. Your changes are saved on this device and will sync when you are back online.",
+    "synced": "Synced"
   },
   "tabs": {
     "board": "Status Board",
@@ -66,7 +67,8 @@
     "calendar": "Calendar",
     "stats": "Statistics",
     "priority": "Priority",
-    "type": "By Type"
+    "type": "By Type",
+    "today": "My Day"
   },
   "calendar": {
     "today": "Today",
@@ -284,7 +286,9 @@
     "tasksShortcutEsc": "Close task detail / cancel edit",
     "tasksFinalTip": "You're all set! Start by adding your first task and breaking it into steps.",
     "tasksFeaturePriority": "Priority ranking — what to do next",
-    "tasksFeatureType": "Group by type: fix, buy, call, and more"
+    "tasksFeatureType": "Group by type: fix, buy, call, and more",
+    "tasksShortcutQ": "Quick add: type a task and press Enter",
+    "tasksShortcutSearch": "Search your tasks"
   },
   "ai": {
     "title": "AI Assistant",
@@ -329,7 +333,20 @@
     "coachingEmpty": "Starting your coaching session...",
     "taskGeneral": "General coaching",
     "errorTitle": "Something went wrong",
-    "errorClose": "Close"
+    "errorClose": "Close",
+    "newChat": "New chat",
+    "close": "Close",
+    "send": "Send",
+    "stop": "Stop",
+    "seesTasks": "Your open tasks are shared with the AI provider you chose. You can turn this off under \"Make it yours\".",
+    "seesNothing": "The assistant only sees what you write here.",
+    "prompts": {
+      "breakDown": "Break this task into steps",
+      "firstStep": "What is the smallest first step?",
+      "planDay": "Plan my day",
+      "whatNext": "What should I do first?",
+      "brainDump": "I will write everything on my mind, turn it into tasks"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -412,7 +429,8 @@
       "addTask": "Add Task",
       "moreMenu": "More options",
       "language": "Language",
-      "deleteSyncedData": "Delete synced data & disconnect"
+      "deleteSyncedData": "Delete synced data & disconnect",
+      "subtitle": "Your tasks, your way"
     },
     "status": {
       "active": "Active",
@@ -442,7 +460,8 @@
       "emptyColumn": "Drop a task here",
       "dragHandle": "Drag to reorder",
       "signInButton": "Sign in with Google — sync everywhere",
-      "loadButton": "Restore from JSON backup"
+      "loadButton": "Restore from JSON backup",
+      "search": "Search and filter"
     },
     "list": {
       "searchPlaceholder": "Search tasks...",
@@ -459,7 +478,8 @@
       "sortManual": "Sort: Manual order",
       "sortScore": "Sort: Priority score",
       "sortDue": "Sort: Due date",
-      "sortType": "Sort: Type"
+      "sortType": "Sort: Type",
+      "clearFilters": "Clear filters"
     },
     "form": {
       "editTitle": "Edit Task",
@@ -511,7 +531,11 @@
       "effort": "Effort",
       "stepEffort": "Step size",
       "when": "When",
-      "whenHint": "Sets the due date below. You can still edit it by hand."
+      "whenHint": "Sets the due date below. You can still edit it by hand.",
+      "moreOptions": "More options",
+      "moreOptionsHint": "repeat, reminder, effort, type, color, notes",
+      "stepMore": "Size and labels",
+      "addLabel": "Add label"
     },
     "routine": {
       "daily": "Daily",
@@ -571,7 +595,8 @@
       "progress": "Progress",
       "nextStep": "Next step",
       "notes": "Notes",
-      "dueDate": "Due"
+      "dueDate": "Due",
+      "breakDown": "Break it into steps with AI"
     },
     "stats": {
       "title": "Statistics",
@@ -592,7 +617,12 @@
       "labelDeleted": "Label deleted.",
       "stepDeleted": "Step deleted.",
       "offline": "You're offline — your changes are saved on this device.",
-      "backOnline": "Back online — your changes were synced."
+      "backOnline": "Back online — your changes were synced.",
+      "added": "Added.",
+      "nextRound": "Done! Next time:",
+      "discarded": "Changes were not saved.",
+      "keepEditing": "Keep editing",
+      "assistantApplied": "The assistant's changes are in."
     },
     "alert": {
       "deleteConfirm": "Are you sure you want to delete this task?",
@@ -663,6 +693,65 @@
       "title": "By Type",
       "subtitle": "Every task grouped by what kind of action it is.",
       "empty": "No tasks yet."
+    },
+    "nav": {
+      "label": "Screens",
+      "more": "More"
+    },
+    "complete": {
+      "markDone": "Mark done",
+      "reopen": "Reopen"
+    },
+    "quickAdd": {
+      "label": "Quick add",
+      "placeholder": "e.g. Pay rent tomorrow 17:00",
+      "submit": "Save quick task",
+      "reject": "Keep as text",
+      "highPriority": "High priority"
+    },
+    "today": {
+      "clear": "Nothing due today.",
+      "count": "To do today: {{count}}",
+      "empty": "All clear. Add something above whenever you like.",
+      "planWithAI": "Plan my day",
+      "doToday": "Do today",
+      "toTomorrow": "Tomorrow",
+      "section": {
+        "overdue": "Overdue",
+        "today": "Today",
+        "week": "Next 7 days",
+        "undated": "No date"
+      }
+    },
+    "suggestions": {
+      "title": "Suggested changes",
+      "apply": "Apply to my tasks",
+      "applied": "Added to your tasks",
+      "add_task": "New task",
+      "update_task": "Change task",
+      "add_steps": "Add steps"
+    },
+    "display": {
+      "title": "Make it yours",
+      "theme": "Look",
+      "themes": {
+        "system": "Auto",
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "views": "Screens",
+      "viewsHint": "Tick what you use and put it in your order. On a phone, the first four sit in the bottom bar.",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "startView": "Open the app on",
+      "board": "Board",
+      "showColumn": "Show column",
+      "compactCards": "Small cards: name and date only",
+      "assistant": "AI assistant",
+      "assistantHint": "Your open task names, dates and priorities go to the AI provider you set up, so it can answer about them. Turn this off and it only knows what you type and the task you have open.",
+      "assistantSeesTasks": "Let the assistant see my open tasks",
+      "account": "Google Drive",
+      "signOut": "Disconnect this device"
     }
   },
   "recruiter": {
