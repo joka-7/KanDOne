@@ -23,7 +23,7 @@ export default function AssistantSuggestions({ actions, applied, onApply, lang, 
   const chosen = actions.filter((_, index) => !skipped.includes(index));
 
   return (
-    <div className="mt-2 border border-emerald-200 rounded-xl bg-white p-2.5" data-testid="assistant-suggestions">
+    <div className="mt-2 min-w-[13rem] border border-emerald-200 rounded-xl bg-white p-2.5" data-testid="assistant-suggestions">
       <p className="text-xs font-bold text-emerald-800 mb-1.5">{tt('suggestions.title', 'Suggested changes')}</p>
       <ul className="space-y-1.5">
         {actions.map((action, index) => {
@@ -55,7 +55,7 @@ export default function AssistantSuggestions({ actions, applied, onApply, lang, 
         type="button"
         disabled={applied || chosen.length === 0}
         onClick={() => onApply(chosen)}
-        className="mt-2.5 w-full min-h-[40px] flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 text-white text-sm font-bold hover:bg-emerald-800 disabled:opacity-60"
+        className="mt-2.5 w-full min-h-[40px] px-3 py-1.5 flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 text-white text-sm font-bold hover:bg-emerald-800 disabled:opacity-60"
       >
         <Check size={14} aria-hidden />
         {applied ? tt('suggestions.applied', 'Added to your tasks') : tt('suggestions.apply', 'Apply to my tasks')}
