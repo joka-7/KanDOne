@@ -77,10 +77,16 @@ import { getVisibleViews } from './utils/viewPrefs';
 import { applyAssistantActions } from './utils/assistantActions';
 
 // Modal / tab-scoped views — keep them out of the initial board paint.
-const ChatModal = lazy(() => import('./components/ChatModal'));
+/** A screen that needs the AI settings: shown once they are decrypted. */
+const lazyWithAIConfig = (load) => lazy(async () => {
+  const [screen, { unlockAIConfig }] = await Promise.all([load(), import('./services/aiAssistant')]);
+  await unlockAIConfig();
+  return screen;
+});
+const ChatModal = lazyWithAIConfig(() => import('./components/ChatModal'));
 const CalendarView = lazy(() => import('./components/CalendarView'));
 const TemplateLibrary = lazy(() => import('./components/TemplateLibrary'));
-const APIKeySettings = lazy(() => import('./components/APIKeySettings'));
+const APIKeySettings = lazyWithAIConfig(() => import('./components/APIKeySettings'));
 const Onboarding = lazy(() => import('./components/Onboarding'));
 const PriorityView = lazy(() => import('./components/PriorityView'));
 const TypeView = lazy(() => import('./components/TypeView'));

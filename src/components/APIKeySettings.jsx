@@ -4,12 +4,12 @@ import GithubIcon from './GithubIcon';
 import { ModelPicker } from 'modeldispatcher-react-ui';
 import 'modeldispatcher-react-ui/styles.css';
 import {
-  loadConfig,
-  saveConfig,
   loadExternalChatFavorite,
   saveExternalChatFavorite,
 } from 'modeldispatcher-browser-agent';
-import { loadAIConfigFromStorage, isAIReady, PROVIDERS } from '../services/aiAssistant';
+import {
+  loadAIConfigFromStorage, loadSavedAIConfig, saveAIConfig, isAIReady, PROVIDERS,
+} from '../services/aiAssistant';
 import { dispatcherFeatures } from '../modeldispatcher.config';
 import { useModalA11y } from '../hooks/useModalA11y';
 
@@ -27,7 +27,7 @@ function toModelPickerLocale(language) {
  * with pooled keys, pick a favorite free AI app. Live-saves on every
  * change (ModelPicker's own convention), so a single Close is enough. */
 function NewApiKeySettings({ t, language, onClose }) {
-  const [pickerConfig, setPickerConfig] = useState(loadConfig);
+  const [pickerConfig, setPickerConfig] = useState(loadSavedAIConfig);
   const [favorite, setFavorite] = useState(loadExternalChatFavorite);
 
   const dialogRef = useRef(null);
@@ -36,8 +36,7 @@ function NewApiKeySettings({ t, language, onClose }) {
 
   function handleConfigChange(next) {
     setPickerConfig(next);
-    saveConfig(next);
-    loadAIConfigFromStorage(); // re-sync aiAssistant's in-memory config + fire AI_CONFIG_UPDATED
+    saveAIConfig(next);
   }
 
   function handleFavoriteChange(next) {
@@ -65,7 +64,7 @@ function NewApiKeySettings({ t, language, onClose }) {
         <div className="p-6 space-y-5 overflow-y-auto flex-1 min-h-0">
           <div className="flex gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 text-sm">
             <span className="flex-shrink-0" aria-hidden>⚠️</span>
-            <p>{t('settings.securityNotice', 'API keys are stored in this browser only. Anyone with access to this device, or a malicious extension, could read them. Task and chat data you send is transmitted to your chosen AI provider under your account.')}</p>
+            <p>{t('settings.securityNotice', 'API keys are encrypted and stored in this browser only. Someone using this browser while it is unlocked, or a malicious extension, could still use them. Task and chat data you send goes to the AI provider you chose, under your account.')}</p>
           </div>
 
           <ModelPicker
@@ -188,7 +187,7 @@ function LegacyApiKeySettings({ t, onClose }) {
         <div className="p-6 space-y-5 overflow-y-auto flex-1 min-h-0">
           <div className="flex gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 text-sm">
             <span className="flex-shrink-0" aria-hidden>⚠️</span>
-            <p>{t('settings.securityNotice', 'API keys are stored in this browser only. Anyone with access to this device, or a malicious extension, could read them. Task and chat data you send is transmitted to your chosen AI provider under your account.')}</p>
+            <p>{t('settings.securityNotice', 'API keys are encrypted and stored in this browser only. Someone using this browser while it is unlocked, or a malicious extension, could still use them. Task and chat data you send goes to the AI provider you chose, under your account.')}</p>
           </div>
 
           {alreadySet && (

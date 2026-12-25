@@ -444,7 +444,7 @@ sequenceDiagram
     participant P as Provider (LLM)
 
     U->>CM: open coach / send message
-    CM->>AI: loadAIConfigFromStorage() (provider,key,model)
+    CM->>AI: unlockAIConfig() (provider,key,model)
     CM->>CM: build systemPrompt (task/goal context)
     CM->>PS: delimUserField() on task fields + user text (<<< >>>)
     CM->>AI: streamChat(messages, systemPrompt, onChunk)
@@ -496,7 +496,7 @@ Reminders only fire while the app is open or running as an installed PWA.
 | **Google Identity Services** | Google sign-in (browser) | Token client (`accounts.google.com/gsi/client`), popup only; client ID from `VITE_GOOGLE_CLIENT_ID`. |
 | **Android Credential Manager + AuthorizationClient** | Google sign-in (Android app) | Via `@capgo/capacitor-social-login` through `@joka-07/capacitor-auth`, because Google blocks OAuth inside a WebView. Same Web client ID; Google matches it to the Android OAuth client registered for package `io.github.joka7.kandone` and the release key's SHA-1. Renews the Drive token without UI. |
 | **Google Drive API v3** | Optional cloud mirror | One JSON file per device in the user's `appDataFolder`; queued writes coalesced into one upload of this device's file. |
-| **AI providers** | Coaching/chat | Gemini, Groq, OpenAI, Anthropic (SDK) and local Ollama. Streaming responses. Keys stored per-browser. |
+| **AI providers** | Coaching/chat | Gemini, Groq, OpenAI, Anthropic (SDK) and local Ollama. Streaming responses. Keys stored per-browser, encrypted. |
 | **PWA / Workbox** | Offline + install | Precache app shell; Drive calls are not cached; the Android-only sign-in chunks are excluded (`scripts/pwa-chunks.js`). |
 | **Vercel** | Static hosting | SPA + security headers (full CSP) via `vercel.json`. |
 
@@ -528,7 +528,9 @@ The OAuth client ID is a **public identifier** (not a secret). With
   - The access token (1 h, `drive.appdata` scope) is kept in `localStorage`
     (`kandone_drive_session_v1`) so a reload within the hour stays connected.
   - AI keys never leave the browser except as auth headers to the chosen provider
-    (plaintext `localStorage` is an **accepted** risk — no backend proxy).
+    (code running in the page can still use them — an **accepted** risk without a
+    backend proxy). They are stored AES-GCM encrypted; the key that opens them is a
+    non-extractable `CryptoKey` in IndexedDB.
   - `sanitize.js` whitelists and size-caps all imported/loaded records (covered
     by unit tests).
   - `promptSafety.delimUserField()` is applied on live coach / goals / simulation
@@ -575,7 +577,7 @@ The OAuth client ID is a **public identifier** (not a secret). With
 | Risk / Limitation | Mitigation / Direction |
 | --- | --- |
 | `localStorage` size limits for very large boards | JSON export as backup; consider IndexedDB. |
-| AI keys readable by malicious extensions / XSS | User-facing security notice; keys opt-in and local. **Accepted** without a backend proxy. |
+| AI keys usable by malicious extensions / XSS | Keys are encrypted at rest (`services/aiConfigStore.js`), so a copied `localStorage` is useless, but code running in the page can still use them. User-facing notice; keys opt-in and local. **Accepted** without a backend proxy. |
 | Browser tokens last 1 h with no refresh | One click on Connect Drive reconnects; local edits are kept and replayed. |
 | Legacy multi-mode helpers add complexity | Isolated in `statuses.js` / sanitize; `tasks` is the only live path. |
 | No conflict resolution across devices | Per-record last-write-wins. Each write is stamped `max(now, newest stamp already read + 1)`, so a device whose clock runs behind still wins with an edit made after it read the others; concurrent edits on two devices still resolve by stamp, not by intent. Acceptable for single-user use. |

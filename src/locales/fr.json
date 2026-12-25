@@ -348,7 +348,7 @@
     "providerLabel": "Fournisseur IA",
     "apiKeyLabel": "Clé API",
     "keyNote": "Stockée uniquement dans ce navigateur.",
-    "securityNotice": "Les clés API sont stockées uniquement dans ce navigateur. Toute personne ayant accès à cet appareil, ou une extension malveillante, pourrait les lire. Les données de tâches et de chat sont envoyées au fournisseur d'IA choisi via votre compte.",
+    "securityNotice": "Les clés API sont chiffrées et stockées uniquement dans ce navigateur. Une personne utilisant ce navigateur déverrouillé, ou une extension malveillante, pourrait encore s'en servir. Les données de tâches et de chat envoyées vont au fournisseur d'IA choisi, sous votre compte.",
     "modelLabel": "Modèle",
     "ollamaUrl": "URL Ollama",
     "ollamaNote": "Assurez-vous qu'Ollama fonctionne localement avec CORS activé.",

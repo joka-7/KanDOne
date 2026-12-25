@@ -34,6 +34,7 @@ src/
 │   └── useStorageSync.js       # follow another tab's localStorage writes and removals
 ├── services/
 │   ├── aiAssistant.js          # AI config state, rate limit, streaming via modeldispatcher-browser-agent
+│   ├── aiConfigStore.js        # AI settings and keys, encrypted in localStorage
 │   └── coachPrompts.js         # goals-finder system prompt (no provider imports)
 ├── components/
 │   ├── AppErrorBoundary.jsx    # root crash UI: reload + export local data
@@ -522,6 +523,10 @@ validation live in `modeldispatcher-browser-agent`; this file keeps app state.
   and `loadAIConfigFromStorage()` (also dispatches the `ai-config-updated`
   window event and returns readiness). `isAIReady()` — true for Ollama or when a
   key is present. `getCurrentProvider()`.
+- **Saved settings** — `unlockAIConfig()` decrypts them once and moves the older separate
+  fields (`aiApiKey`, `aiModel`, …) into them; `TasksApp`'s `lazyWithAIConfig` waits for it
+  before showing the chat or the settings screen. `loadSavedAIConfig()` / `saveAIConfig(next)`
+  read and write them.
 - **Retired models** — `streamChat` passes `onModelReplaced` to the agent. When the agent
   reports that another model answered, `adoptModel` saves it over the retired one and the
   chat shows a one-line notice.
@@ -537,6 +542,22 @@ validation live in `modeldispatcher-browser-agent`; this file keeps app state.
 - **System prompt** — `getGoalsTasksSystemPrompt(tasks, lang)` is in
   `services/coachPrompts.js`; every user-controlled field goes through
   `delimUserField`.
+
+### 6.2a `services/aiConfigStore.js`
+
+`createAIConfigStore({ getStorage, loadKey })` gives the agent package a synchronous
+`storage` over an in-memory copy, and keeps the stored copy encrypted.
+
+| Where | What |
+| --- | --- |
+| `localStorage` `kandone_ai_config_sealed_v1` | `{ iv, data }`, base64, AES-GCM |
+| IndexedDB `kandone-keys` / `keys` / `ai-config` | the non-extractable `CryptoKey` |
+| `localStorage` `aiConfig` | readable settings: only from before encryption, or where the browser has no IndexedDB / Web Crypto |
+
+`unlock()` fills the memory copy and encrypts a readable one it finds, removing it only after
+the encrypted copy is stored. Writes run one at a time; `settled()` says whether the last one
+was stored. If the browser lost the key, the user is asked for the API key again. A change in
+another tab arrives through the `storage` event.
 
 ### 6.3 `usePwaInstall.js`
 Captures `beforeinstallprompt`, detects iOS/standalone, exposes
@@ -594,7 +615,7 @@ Provider/key settings modal (`useModalA11y`). Local state seeded from
 show/hide), optional model override, and a "get key" link. `handleSave` writes
 `aiProvider/aiApiKey/aiModel/ollamaUrl` and calls `loadAIConfigFromStorage()`.
 `handleClear` removes keys and reloads. Shows a persistent security notice that
-keys live in plaintext `localStorage` (accepted risk).
+keys are encrypted at rest (6.2a).
 
 ### 7.4 Other components
 - `TemplateLibrary.jsx` / `Onboarding.jsx` — lazy modals with `useModalA11y`.
@@ -683,6 +704,7 @@ Unit tests under `src/__tests__/` import real modules (not re-implemented copies
 | `syncStatus.test.js` / `useOnlineStatus.test.jsx` | The header state table; the online flag following the browser events |
 | `pendingSync.test.js` | The localStorage format existing users' unsynced edits are in |
 | `driveSync.test.js` | KanDOne's file names, tasks and labels on the kit's engine, releasing pending ids, deleting all synced data |
+| `aiConfigStore.test.js` | Encrypting, reloading, upgrading readable settings, quick successive changes, browsers without a key |
 | `localeParity.test.js` | en/he/fr key-set parity |
 | `AppErrorBoundary.test.jsx` | Crash UI / export path |
 | `storageKeys.e2eParity.test.js` | E2E seed fixtures match production keys |

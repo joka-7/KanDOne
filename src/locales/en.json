@@ -355,7 +355,7 @@
     "providerLabel": "AI Provider",
     "apiKeyLabel": "API Key",
     "keyNote": "Stored only in this browser.",
-    "securityNotice": "API keys are stored in this browser only. Anyone with access to this device, or a malicious extension, could read them. Task and chat data you send is transmitted to your chosen AI provider under your account.",
+    "securityNotice": "API keys are encrypted and stored in this browser only. Someone using this browser while it is unlocked, or a malicious extension, could still use them. Task and chat data you send goes to the AI provider you chose, under your account.",
     "modelLabel": "Model",
     "ollamaUrl": "Ollama URL",
     "ollamaNote": "Make sure Ollama is running locally with CORS enabled.",
