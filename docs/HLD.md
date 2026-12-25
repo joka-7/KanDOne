@@ -458,6 +458,10 @@ sequenceDiagram
     U->>CM: "Save to notes" (optional) → appends to task.notes
 ```
 
+**Voice.** The chat can take dictation and read replies aloud, both through the browser's
+own speech APIs (LLD 6.2b). Some browsers send the sound to their maker's service; the
+chat says so while listening. KanDOne never handles or stores audio.
+
 **Task access.** While `assistantSeesTasks` is on (the default), the system prompt lists
 the open tasks (id, name, status, priority, dates) so the assistant can answer about
 them. The chat says so, and the setting turns it off.

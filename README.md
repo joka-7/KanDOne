@@ -83,7 +83,7 @@ npx playwright test e2e/screenshots.spec.js
 | **Make it yours** | Light, dark or automatic theme; choose, hide and order screens; start screen; hidden board columns; small cards. Saved per device |
 | **UX** | One-tap complete and postpone; overdue highlighting; Undo toast for completing, postponing, deleting and import overwrite; bottom navigation on phones; shortcuts `Q` (quick add), `N` (new task), `/` (search) on any keyboard layout |
 | **Data** | Auto-save to `localStorage`, JSON backup (tasks + labels), optional sync to your own Google Drive |
-| **AI** | Task coach that knows your open tasks (can be turned off) and proposes changes you tick and apply; template sessions; goals finder (bring-your-own API key) |
+| **AI** | Task coach that knows your open tasks (can be turned off) and proposes changes you tick and apply; dictation and replies read aloud; template sessions; goals finder (bring-your-own API key) |
 | **PWA** | Installable, works offline once loaded |
 | **Android** | Native app (Capacitor) with Android's own Google sign-in — [download the latest APK](https://github.com/joka-7/KanDOne/releases/latest/download/KanDOne.apk) |
 | **A11y / i18n** | `html` lang/dir sync, en/he/fr with locale parity tests, dialog focus trapping |

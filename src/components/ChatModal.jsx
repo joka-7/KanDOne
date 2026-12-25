@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, Component } from 'react';
-import { X, Send, Square, Save, MessageSquare, ExternalLink, SquarePen } from 'lucide-react';
+import { X, Send, Square, Mic, Volume2, VolumeX, Save, MessageSquare, ExternalLink, SquarePen } from 'lucide-react';
 import { EXTERNAL_CHAT_PROVIDERS, loadExternalChatFavorite } from 'modeldispatcher-browser-agent';
 import { NoProviderPrompt, ConversationIntro } from 'modeldispatcher-react-ui';
 import 'modeldispatcher-react-ui/styles.css';
@@ -13,6 +13,8 @@ import { parseAssistantReply, ASSISTANT_ACTION_PROTOCOL } from '../utils/assista
 import { getReplyLanguagePrompt, getTaskContextPrompt } from '../services/coachPrompts';
 import AssistantSuggestions from './AssistantSuggestions';
 import { useModalA11y } from '../hooks/useModalA11y';
+import { useSpeechInput } from '../hooks/useSpeechInput';
+import { useSpeechOutput } from '../hooks/useSpeechOutput';
 
 const SIM_TRIGGER = '__sim_start__';
 
@@ -100,6 +102,26 @@ function QuickPrompts({ hasTask, onPick, t }) {
         </button>
       ))}
     </div>
+  );
+}
+
+const VOICE_PROBLEMS = {
+  denied: 'The microphone is blocked. Allow it for this site in your browser settings.',
+  noMic: 'No microphone was found.',
+  noSpeech: 'I did not hear anything. Try again.',
+  language: 'This browser cannot recognise speech in this language.',
+  network: 'Speech recognition needs an internet connection.',
+  failed: 'Speech recognition did not work. Try again or type.',
+  noVoice: 'This device has no voice for this language.',
+};
+
+/** What the microphone or the reading voice is doing, in one line above the box. */
+function VoiceStatus({ listening, problem, t }) {
+  const text = listening
+    ? safeTranslate(t, 'chat.voice.listening', 'Listening… Your browser may send the sound to its speech service.')
+    : problem && safeTranslate(t, `chat.voice.${problem}`, VOICE_PROBLEMS[problem]);
+  return (
+    <p role="status" className={`text-xs ${text ? 'mb-2' : ''} ${listening ? 'text-gray-500' : 'text-red-600'}`}>{text}</p>
   );
 }
 
@@ -222,6 +244,8 @@ function ChatModalInner({
   onApplyActions,
   conversations,
   initialPrompt = '',
+  speakReplies = false,
+  onSpeakRepliesChange,
 }) {
   // A scripted session always starts over; an open chat picks up where it was left.
   const store = autoStart ? null : conversations;
@@ -231,6 +255,7 @@ function ChatModalInner({
   const [error, setError] = useState('');
   const [modelChange, setModelChange] = useState(null);
   const [failedText, setFailedText] = useState('');
+  const [voiceMissing, setVoiceMissing] = useState(false);
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
   const sendingRef = useRef(false);
@@ -239,6 +264,15 @@ function ChatModalInner({
   const abortRef = useRef(null);
   const dialogRef = useRef(null);
   useModalA11y(dialogRef, onClose);
+  const {
+    supported: canDictate, listening, error: dictationError,
+    start: startDictation, stop: stopDictation, cancel: cancelDictation,
+  } = useSpeechInput({ language, onText: setInput });
+  const {
+    supported: canSpeak, hasVoice, prime: primeSpeech, speak, stop: stopSpeaking,
+  } = useSpeechOutput(language);
+  const speakRepliesRef = useRef(speakReplies);
+  useEffect(() => { speakRepliesRef.current = speakReplies && canSpeak; }, [speakReplies, canSpeak]);
 
   const pickerLocale = toPickerLocale(language);
   const [aiReady, setAiReady] = useState(() => loadAIConfigFromStorage());
@@ -280,6 +314,8 @@ function ChatModalInner({
 
   useEffect(() => {
     setMessages(store?.get(sessionKey) ?? []);
+    cancelDictation();
+    stopSpeaking();
     setInput('');
     setError('');
     setModelChange(null);
@@ -287,7 +323,7 @@ function ChatModalInner({
     sendingRef.current = false;
     autoStartGen.current += 1;
     setAiReady(loadAIConfigFromStorage());
-  }, [sessionKey, store]);
+  }, [sessionKey, store, cancelDictation, stopSpeaking]);
 
   useEffect(() => {
     const onConfigUpdated = () => {
@@ -305,6 +341,14 @@ function ChatModalInner({
   useEffect(() => {
     if (!loading) inputRef.current?.focus();
   }, [loading]);
+
+  // Dictated text and a sent message change the box without a keystroke.
+  useEffect(() => {
+    const box = inputRef.current;
+    if (!box) return;
+    box.style.height = 'auto';
+    box.style.height = `${box.scrollHeight}px`;
+  }, [input]);
 
   const patchStreamingAssistant = useCallback((content, streaming) => {
     if (!mountedRef.current) return;
@@ -329,6 +373,8 @@ function ChatModalInner({
     }
 
     sendingRef.current = true;
+    cancelDictation();
+    if (speakRepliesRef.current) primeSpeech();
     const visibleUserMsg = isTrigger ? null : { role: 'user', content: text };
     const historyForApi = visibleUserMsg ? [...messages, visibleUserMsg] : [...messages];
     if (visibleUserMsg) setMessages(historyForApi);
@@ -343,7 +389,7 @@ function ChatModalInner({
     abortRef.current = controller;
 
     try {
-      await streamChat(
+      const reply = await streamChat(
         apiMessages,
         systemPrompt,
         (partial) => patchStreamingAssistant(partial, true),
@@ -357,6 +403,7 @@ function ChatModalInner({
           updated[idx] = { ...updated[idx], streaming: false };
           return updated;
         });
+        if (speakRepliesRef.current) speak(reply);
       }
     } catch (e) {
       if (mountedRef.current && controller.signal.aborted) {
@@ -376,7 +423,7 @@ function ChatModalInner({
       sendingRef.current = false;
       if (mountedRef.current) setLoading(false);
     }
-  }, [aiReady, input, messages, onOpenSettings, patchStreamingAssistant, systemPrompt]);
+  }, [aiReady, input, messages, onOpenSettings, patchStreamingAssistant, systemPrompt, cancelDictation, primeSpeech, speak]);
 
   const sendRef = useRef(send);
   sendRef.current = send;
@@ -414,6 +461,32 @@ function ChatModalInner({
     setMessages(prev => prev.map((m, i) => (i === index ? { ...m, applied: true } : m)));
   };
 
+  const handleToggleDictation = () => {
+    if (listening) {
+      stopDictation();
+      return;
+    }
+    // Otherwise the microphone would write down the reply being read.
+    stopSpeaking();
+    startDictation(input);
+  };
+
+  const handleToggleSpeech = () => {
+    if (speakReplies) {
+      stopSpeaking();
+      setVoiceMissing(false);
+      onSpeakRepliesChange(false);
+      return;
+    }
+    if (!hasVoice()) {
+      setVoiceMissing(true);
+      return;
+    }
+    onSpeakRepliesChange(true);
+    const lastReply = messages.findLast((message) => message.role === 'assistant' && !message.streaming);
+    if (lastReply) speak(lastReply.content);
+  };
+
   const handleSave = (content) => {
     if (saveHandler && saveTarget?.id) {
       saveHandler(saveTarget.id, content);
@@ -440,10 +513,22 @@ function ChatModalInner({
             </div>
           </div>
           <div className="flex items-center gap-1">
+            {canSpeak && onSpeakRepliesChange && (
+              <button
+                type="button"
+                onClick={handleToggleSpeech}
+                aria-pressed={speakReplies}
+                aria-label={safeTranslate(t, 'chat.voice.speakReplies', 'Read replies aloud')}
+                title={safeTranslate(t, 'chat.voice.speakReplies', 'Read replies aloud')}
+                className="p-2 text-white/80 hover:text-white"
+              >
+                {speakReplies ? <Volume2 size={18} /> : <VolumeX size={18} />}
+              </button>
+            )}
             {!autoStart && messages.length > 0 && !loading && (
               <button
                 type="button"
-                onClick={() => { setMessages([]); setError(''); }}
+                onClick={() => { stopSpeaking(); setMessages([]); setError(''); }}
                 aria-label={safeTranslate(t, 'chat.newChat', 'New chat')}
                 title={safeTranslate(t, 'chat.newChat', 'New chat')}
                 className="p-2 text-white/80 hover:text-white"
@@ -525,30 +610,48 @@ function ChatModalInner({
               locale={pickerLocale}
             />
           ) : (
-            <div className="flex gap-2 items-end">
-              <textarea
-                data-testid="chat-input"
-                ref={inputRef}
-                value={input}
-                onChange={e => setInput(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-                placeholder={safeTranslate(t, 'chat.placeholder', 'Type a message... (Enter to send)')}
-                rows={1}
-                disabled={loading}
-                className="flex-1 resize-none p-2.5 text-base sm:text-sm bg-white text-gray-800 border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-400 outline-none max-h-28 overflow-y-auto disabled:opacity-60"
-                style={{ height: 'auto' }}
-                onInput={e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; }}
-              />
-              <button
-                type="button"
-                onClick={() => (loading ? abortRef.current?.abort() : send())}
-                disabled={!loading && !input.trim()}
-                aria-label={loading ? safeTranslate(t, 'chat.stop', 'Stop') : safeTranslate(t, 'chat.send', 'Send')}
-                className="w-11 h-11 flex items-center justify-center rounded-xl transition-colors flex-shrink-0 bg-emerald-700 hover:bg-emerald-800 text-white disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {loading ? <Square size={16} fill="currentColor" /> : <Send size={18} className="rtl:-scale-x-100" />}
-              </button>
-            </div>
+            <>
+              <VoiceStatus listening={listening} problem={dictationError ?? (voiceMissing ? 'noVoice' : null)} t={t} />
+              <div className="flex gap-2 items-end">
+                <textarea
+                  data-testid="chat-input"
+                  ref={inputRef}
+                  value={input}
+                  onChange={e => setInput(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
+                  placeholder={safeTranslate(t, 'chat.placeholder', 'Type a message... (Enter to send)')}
+                  rows={1}
+                  disabled={loading}
+                  className="flex-1 resize-none p-2.5 text-base sm:text-sm bg-white text-gray-800 border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-400 outline-none max-h-28 overflow-y-auto disabled:opacity-60"
+                />
+                {canDictate && (
+                  <button
+                    type="button"
+                    onClick={handleToggleDictation}
+                    disabled={loading}
+                    aria-pressed={listening}
+                    aria-label={safeTranslate(t, 'chat.voice.dictate', 'Speak instead of typing')}
+                    title={safeTranslate(t, 'chat.voice.dictate', 'Speak instead of typing')}
+                    className={`w-11 h-11 flex items-center justify-center rounded-xl transition-colors flex-shrink-0 disabled:opacity-40 ${
+                      listening
+                        ? 'bg-red-600 hover:bg-red-700 text-white motion-safe:animate-pulse'
+                        : 'border border-gray-200 text-gray-600 hover:bg-gray-100'
+                    }`}
+                  >
+                    <Mic size={18} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => (loading ? abortRef.current?.abort() : send())}
+                  disabled={!loading && !input.trim()}
+                  aria-label={loading ? safeTranslate(t, 'chat.stop', 'Stop') : safeTranslate(t, 'chat.send', 'Send')}
+                  className="w-11 h-11 flex items-center justify-center rounded-xl transition-colors flex-shrink-0 bg-emerald-700 hover:bg-emerald-800 text-white disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {loading ? <Square size={16} fill="currentColor" /> : <Send size={18} className="rtl:-scale-x-100" />}
+                </button>
+              </div>
+            </>
           )}
         </div>
       </div>
