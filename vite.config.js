@@ -66,11 +66,11 @@ export default defineConfig({
       reporter: ['text-summary', 'lcov'],
       include: ['src/**'],
       exclude: ['src/**/__tests__/**', 'src/main.jsx'],
-      // Floors just under the measured lines 47.9, statements 46.7, functions
-      // 37.8, branches 36.6, to ratchet up. Raise them when coverage grows.
+      // Floors just under the measured lines 50.2, statements 48.8, functions
+      // 41.4, branches 40.6, to ratchet up. Raise them when coverage grows.
       // Unit coverage only: the UI paths are covered by the Playwright suite,
       // which does not report here, so this number understates what is tested.
-      thresholds: { lines: 46, statements: 45, functions: 36, branches: 35 },
+      thresholds: { lines: 49, statements: 47, functions: 40, branches: 39 },
     },
   },
 })

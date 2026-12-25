@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import userEvent from '@testing-library/user-event';
 import ChatModal from '../components/ChatModal';
@@ -123,5 +123,74 @@ describe('ChatModal reply language', () => {
     await waitFor(() => expect(mockStreamChat).toHaveBeenCalled());
     const systemPrompt = mockStreamChat.mock.calls[0][1];
     expect(systemPrompt.split('\n\n').at(-1)).toContain(instruction);
+  });
+});
+
+describe('ChatModal voice', () => {
+  let recognition;
+  let synth;
+
+  beforeEach(() => {
+    vi.stubGlobal('SpeechRecognition', class {
+      constructor() { recognition = this; }
+      start = vi.fn();
+      stop = vi.fn();
+      abort = vi.fn();
+    });
+    synth = { getVoices: () => [{ lang: 'en-US' }], speak: vi.fn(), cancel: vi.fn() };
+    vi.stubGlobal('speechSynthesis', synth);
+    vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(text) { this.text = text; } });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const spoken = () => synth.speak.mock.calls.map(([{ text }]) => text).filter(Boolean);
+  const mic = () => screen.getByRole('button', { name: 'Speak instead of typing' });
+  const speaker = () => screen.getByRole('button', { name: 'Read replies aloud' });
+
+  it('puts dictated words in the box without sending, and drops the microphone on send', async () => {
+    const user = userEvent.setup();
+    render(<ChatModal {...defaultProps} />);
+
+    await user.click(mic());
+    act(() => recognition.onresult({ results: [[{ transcript: 'plan my day' }]] }));
+    const sentWhileDictating = mockStreamChat.mock.calls.length;
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect([sentWhileDictating, recognition.abort.mock.calls.length]).toEqual([0, 1]);
+    expect(mockStreamChat.mock.lastCall[0].at(-1).content).toBe('plan my day');
+  });
+
+  it('says why dictation failed', async () => {
+    render(<ChatModal {...defaultProps} />);
+    await userEvent.setup().click(mic());
+
+    act(() => { recognition.onerror({ error: 'not-allowed' }); recognition.onend(); });
+
+    expect(screen.getByText(/The microphone is blocked/)).toBeInTheDocument();
+  });
+
+  it.each([[true, ['Test response']], [false, []]])('with reading aloud %s, speaks %j', async (speakReplies, expected) => {
+    const user = userEvent.setup();
+    render(<ChatModal {...defaultProps} speakReplies={speakReplies} onSpeakRepliesChange={vi.fn()} />);
+
+    await user.type(screen.getByRole('textbox'), 'hi{Enter}');
+    await screen.findByText('Test response');
+
+    await waitFor(() => expect(spoken()).toEqual(expected));
+  });
+
+  it.each([
+    ['turns on when the device has a voice', 'en-US', false, [[true]]],
+    ['turns off', 'en-US', true, [[false]]],
+    ['stays off when no voice speaks the language', 'fr-FR', false, []],
+  ])('%s', async (_case, lang, speakReplies, expected) => {
+    synth.getVoices = () => [{ lang }];
+    const onSpeakRepliesChange = vi.fn();
+    render(<ChatModal {...defaultProps} speakReplies={speakReplies} onSpeakRepliesChange={onSpeakRepliesChange} />);
+
+    await userEvent.setup().click(speaker());
+
+    expect(onSpeakRepliesChange.mock.calls).toEqual(expected);
+    expect(Boolean(screen.queryByText(/no voice for this language/))).toBe(expected.length === 0);
   });
 });

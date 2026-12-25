@@ -723,6 +723,7 @@ Unit tests under `src/__tests__/` import real modules (not re-implemented copies
 | `aiConfigStore.test.js` | Encrypting, reloading, upgrading readable settings, quick successive changes, browsers without a key |
 | `speech.test.js` | Locales, voice choice, turning a reply into sentences to read |
 | `useSpeechInput.test.jsx` / `useSpeechOutput.test.jsx` | Dictated text, stop and cancel, error kinds; reading, missing voices, stopping (fake browser speech) |
+| `QuickAddBar` / `TodayView` / `CalendarView` / `DisplaySettings` / `AssistantSuggestions` `.test.jsx`, `useViewPrefs.test.jsx` | What each screen shows and reports for each control; preferences kept between visits |
 | `localeParity.test.js` | en/he/fr key-set parity |
 | `AppErrorBoundary.test.jsx` | Crash UI / export path |
 | `storageKeys.e2eParity.test.js` | E2E seed fixtures match production keys |
