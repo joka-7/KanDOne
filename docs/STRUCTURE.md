@@ -164,8 +164,13 @@ KanDOne/
 │   ├── __tests__/                     # Vitest unit + integration tests
 │   │   ├── APIKeySettings.test.jsx
 │   │   ├── AppErrorBoundary.test.jsx
+│   │   ├── AssistantSuggestions.test.jsx
+│   │   ├── CalendarView.test.jsx
 │   │   ├── ChatModal.test.jsx
+│   │   ├── DisplaySettings.test.jsx
+│   │   ├── QuickAddBar.test.jsx
 │   │   ├── TasksApp.logic.test.js
+│   │   ├── TodayView.test.jsx
 │   │   ├── aiAssistant.models.test.js
 │   │   ├── aiAssistant.test.js
 │   │   ├── aiConfigStore.test.js
@@ -199,6 +204,7 @@ KanDOne/
 │   │   ├── useSpeechInput.test.jsx
 │   │   ├── useSpeechOutput.test.jsx
 │   │   ├── useStorageSync.test.jsx
+│   │   ├── useViewPrefs.test.jsx
 │   │   └── viewPrefs.test.js
 │   ├── components/
 │   │   ├── APIKeySettings.jsx         # User-supplied LLM provider API key settings
