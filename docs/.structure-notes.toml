@@ -32,6 +32,7 @@
 "src/utils/reminders.js" = "Reminder scheduling logic"
 "src/utils/labelSync.js" = "Label sync logic"
 "src/utils/promptSafety.js" = "AI prompt input sanitization"
+"src/services/aiConfigStore.js" = "AI settings and keys, encrypted in localStorage"
 "src/services" = "AI coach integration (aiAssistant.js)"
 "src/sanitize.js" = "Import/localStorage data whitelisting"
 "src/driveSync.js" = "Optional sync to the user's own Google Drive (appDataFolder)"

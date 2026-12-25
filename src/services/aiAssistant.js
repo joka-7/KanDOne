@@ -6,6 +6,8 @@ import {
   isConfigReady,
   PROVIDERS as AGENT_PROVIDERS,
 } from 'modeldispatcher-browser-agent';
+import { createAIConfigStore, SEALED_KEY } from './aiConfigStore';
+import { dispatcherFeatures } from '../modeldispatcher.config';
 
 export const PROVIDERS = {
   gemini: {
@@ -118,13 +120,59 @@ export function initAI(provider, apiKey, model, ollamaUrl) {
 
 export const AI_CONFIG_UPDATED = 'ai-config-updated';
 
+const configStore = createAIConfigStore();
+
+/** The AI settings as saved, for the settings screen. Call `unlockAIConfig()` first. */
+export const loadSavedAIConfig = () => loadPackageConfig(configStore.storage);
+
+/** Save the AI settings, encrypted where the browser can, and start using them. */
+export function saveAIConfig(next) {
+  savePackageConfig(next, configStore.storage);
+  loadAIConfigFromStorage();
+}
+
+const LEGACY_FIELDS = ['aiProvider', 'aiApiKey', 'anthropicApiKey', 'aiModel', 'ollamaUrl'];
+
+/** Move a key saved before the shared settings screen into the encrypted settings. */
+async function adoptLegacyFields() {
+  if (loadSavedAIConfig().providers.length === 0) {
+    loadAIConfigFromStorage();
+    if (!isAIReady()) return;
+    savePackageConfig(config, configStore.storage);
+  }
+  if (!await configStore.settled()) return;
+  LEGACY_FIELDS.forEach((field) => localStorage.removeItem(field));
+}
+
+async function readSavedConfig() {
+  await configStore.unlock();
+  // The old settings screen (feature flag off) still reads and writes the separate fields.
+  if (dispatcherFeatures.ui) await adoptLegacyFields();
+  loadAIConfigFromStorage();
+}
+
+let unlocking = null;
+
+/**
+ * Decrypt the saved AI settings. The chat and the settings screen wait for this
+ * before they open, so neither can mistake "still locked" for "no key yet".
+ */
+export function unlockAIConfig() {
+  unlocking ??= readSavedConfig().then(() => {
+    window.addEventListener('storage', (event) => {
+      if (event.key === SEALED_KEY) configStore.unlock().then(loadAIConfigFromStorage);
+    });
+  });
+  return unlocking;
+}
+
 /** Reload the active config (call when opening chat, and after any AI
  * settings change). Prefers the new multi-provider blob the shared
  * <ModelPicker> writes; falls back to the legacy per-field keys for
  * existing users who saved a key before this app adopted it, or when the
  * legacy settings UI is still in use (see modeldispatcher.config.js). */
 export function loadAIConfigFromStorage() {
-  const packageConfig = loadPackageConfig();
+  const packageConfig = loadSavedAIConfig();
   if (packageConfig.providers.length > 0) {
     config = packageConfig;
   } else {
@@ -182,7 +230,7 @@ function adoptModel({ provider, from, to }) {
       entry.provider === provider && entry.model === from ? { ...entry, model: to } : entry
     )),
   };
-  if (loadPackageConfig().providers.length > 0) savePackageConfig(config);
+  if (loadSavedAIConfig().providers.length > 0) savePackageConfig(config, configStore.storage);
   else localStorage.setItem('aiModel', to);
 }
 

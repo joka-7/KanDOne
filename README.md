@@ -215,8 +215,8 @@ interview-template assets were removed in a later cleanup.
   `profile.tasksLabels` field of the Drive files when signed in; also included in JSON export v2.
 - Reminders require the app to be open (or running as an installed PWA); background
   service-worker scheduling is not implemented in v1.
-- AI API keys are stored in plaintext `localStorage` by design (no backend proxy). The
-  settings modal warns about this; treat it as an accepted privacy trade-off.
+- AI API keys are encrypted in this browser, but with no backend proxy, code running in the
+  page (such as a malicious extension) can still use them. The settings modal says so.
 - Calendar UI is forced light for readability; under OS dark mode it stays a light panel
   (stray Tailwind `dark:` classes were removed to avoid white-on-white text).
 - CSP uses `script-src 'self'` (plus Google origins) — no `'unsafe-inline'` for

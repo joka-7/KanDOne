@@ -129,6 +129,7 @@ KanDOne/
 ├── e2e/                               # Playwright end-to-end tests
 │   ├── README.md                      # E2E tests (Playwright)
 │   ├── accessibility.spec.js
+│   ├── ai-key.spec.js
 │   ├── android-apk.spec.js
 │   ├── back-button.spec.js
 │   ├── chat-simulation.spec.js
@@ -166,6 +167,7 @@ KanDOne/
 │   │   ├── TasksApp.logic.test.js
 │   │   ├── aiAssistant.models.test.js
 │   │   ├── aiAssistant.test.js
+│   │   ├── aiConfigStore.test.js
 │   │   ├── androidApk.test.js
 │   │   ├── assistantActions.test.js
 │   │   ├── boardOrder.test.js
@@ -236,6 +238,7 @@ KanDOne/
 │   │   └── he.json
 │   ├── services/                      # AI coach integration (aiAssistant.js)
 │   │   ├── aiAssistant.js
+│   │   ├── aiConfigStore.js           # AI settings and keys, encrypted in localStorage
 │   │   └── coachPrompts.js
 │   ├── utils/
 │   │   ├── androidApk.js

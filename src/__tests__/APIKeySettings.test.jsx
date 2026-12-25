@@ -15,6 +15,8 @@ const { FAKE_PROVIDERS } = vi.hoisted(() => ({
 
 vi.mock('../services/aiAssistant', () => ({
   loadAIConfigFromStorage: vi.fn(),
+  loadSavedAIConfig: vi.fn(() => ({ providers: [], ollamaUrl: 'http://localhost:11434' })),
+  saveAIConfig: vi.fn(),
   isAIReady: vi.fn(() => false),
   PROVIDERS: FAKE_PROVIDERS,
 }));
@@ -36,11 +38,11 @@ describe('APIKeySettings — ModelPicker path (default: dispatcherFeatures.ui tr
     expect(screen.getByText(/No providers added yet/i)).toBeInTheDocument();
   });
 
-  it('adding a provider persists via saveConfig and re-syncs aiAssistant', async () => {
+  it('adding a provider saves the new settings', async () => {
     vi.resetModules();
     vi.doMock('../modeldispatcher.config', () => ({ dispatcherFeatures: { ui: true } }));
     const { default: FreshAPIKeySettings } = await import('../components/APIKeySettings');
-    const { loadAIConfigFromStorage } = await import('../services/aiAssistant');
+    const { saveAIConfig } = await import('../services/aiAssistant');
     const user = userEvent.setup();
     render(<FreshAPIKeySettings {...defaultProps} />);
 
@@ -48,9 +50,8 @@ describe('APIKeySettings — ModelPicker path (default: dispatcherFeatures.ui tr
     await user.selectOptions(select, 'groq');
     await user.click(screen.getByRole('button', { name: '+ Add provider' }));
 
-    expect(loadAIConfigFromStorage).toHaveBeenCalled();
-    expect(JSON.parse(localStorage.getItem('aiConfig')).providers).toEqual([
-      { provider: 'groq', model: expect.any(String), apiKeys: [] },
+    expect(saveAIConfig.mock.calls.at(-1)[0].providers).toEqual([
+      { provider: 'groq', model: expect.any(String), apiKeys: [''] },
     ]);
   });
 });
