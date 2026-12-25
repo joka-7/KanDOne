@@ -340,7 +340,19 @@
       "whatNext": "Par quoi commencer ?",
       "brainDump": "Je vide mon sac, transforme tout ça en tâches"
     },
-    "modelReplaced": "Votre modèle d'IA a été retiré. Modèle utilisé maintenant :"
+    "modelReplaced": "Votre modèle d'IA a été retiré. Modèle utilisé maintenant :",
+    "voice": {
+      "speakReplies": "Lire les réponses à voix haute",
+      "dictate": "Parler au lieu de taper",
+      "listening": "À l'écoute… Votre navigateur peut envoyer le son à son service de reconnaissance.",
+      "denied": "Le micro est bloqué. Autorisez-le pour ce site dans les réglages du navigateur.",
+      "noMic": "Aucun micro trouvé.",
+      "noSpeech": "Je n'ai rien entendu. Réessayez.",
+      "language": "Ce navigateur ne reconnaît pas la parole dans cette langue.",
+      "network": "La reconnaissance vocale nécessite une connexion internet.",
+      "failed": "La reconnaissance vocale n'a pas fonctionné. Réessayez ou tapez.",
+      "noVoice": "Cet appareil n'a pas de voix pour cette langue."
+    }
   },
   "settings": {
     "title": "Paramètres",

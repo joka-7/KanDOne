@@ -2325,6 +2325,10 @@ Rules:
   };
   const visibleViews = getVisibleViews(viewPrefs);
   const viewLabels = Object.fromEntries(Object.entries(VIEWS).map(([id, view]) => [id, view.label]));
+  const speechPrefs = {
+    speakReplies: viewPrefs.speakReplies,
+    onSpeakRepliesChange: (speakReplies) => updateViewPrefs({ speakReplies }),
+  };
   const contextTasks = viewPrefs.assistantSeesTasks ? tasks : [selectedTask].filter(Boolean);
   const showQuickAdd = ['board', 'today'].includes(activeTab) || (activeTab === 'list' && !isEditing && !selectedId);
   const showFilterBar = activeTab === 'board' && (filtersOpen || hasFilters);
@@ -2873,6 +2877,7 @@ Rules:
 
         {chatOpen && !simulationData && (
           <ChatModal
+            {...speechPrefs}
             key={`task-chat-${selectedTask?.id || 'general'}`}
             t={t}
             task={selectedTask}
@@ -2890,6 +2895,7 @@ Rules:
 
         {simulationData && (
           <ChatModal
+            {...speechPrefs}
             key={`task-sim-${simulationData.title}`}
             t={t}
             task={selectedTask}
@@ -2908,6 +2914,7 @@ Rules:
 
         {showGoalsFinder && (
           <ChatModal
+            {...speechPrefs}
             key="goals-tasks-finder"
             t={t}
             language={lang}

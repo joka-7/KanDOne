@@ -30,6 +30,8 @@ src/
 │   ├── useModalA11y.js         # dialog role, focus trap, Escape, restore focus
 │   ├── useViewPrefs.js         # this device's display preferences + theme on <html>
 │   ├── useBackClose.js         # Back closes an open overlay instead of leaving the app
+│   ├── useSpeechInput.js       # dictation through the browser's speech recognition
+│   ├── useSpeechOutput.js      # read replies aloud with the device's voices
 │   ├── useOnlineStatus.js      # the browser's online/offline flag
 │   └── useStorageSync.js       # follow another tab's localStorage writes and removals
 ├── services/
@@ -57,6 +59,7 @@ src/
 │   ├── taskHelpers.js          # pure task/display helpers (tested)
 │   ├── quickAdd.js             # typed line → name, date, time, priority, labels (en/he/fr)
 │   ├── dayPlan.js              # which tasks belong to each My Day section
+│   ├── speech.js               # speech locales, voice choice, reply → sentences to read
 │   ├── viewPrefs.js            # display preference shape, sanitising, view order
 │   ├── assistantActions.js     # AI proposal protocol: parse, validate, apply
 │   ├── labelSync.js            # merge local/cloud label & task libraries
@@ -397,7 +400,7 @@ set of reflective `questions` used to seed a guided AI session.
 
 ### 5.9b `utils/viewPrefs.js` and theming
 - Preferences: `theme`, `viewOrder`, `hiddenViews`, `startView`, `hiddenColumns`,
-  `compactCards`, `assistantSeesTasks`, stored under `kandoneViewPrefsV1`, never synced.
+  `compactCards`, `assistantSeesTasks`, `speakReplies`, stored under `kandoneViewPrefsV1`, never synced.
   `sanitizeViewPrefs` fills gaps, so a stored value from an older version still loads;
   the list screen cannot be hidden because the task form lives there.
 - The dark theme swaps colour values, not classes: `tailwind.config.js` resolves neutrals
@@ -559,6 +562,19 @@ the encrypted copy is stored. Writes run one at a time; `settled()` says whether
 was stored. If the browser lost the key, the user is asked for the API key again. A change in
 another tab arrives through the `storage` event.
 
+### 6.2b Voice in the chat
+
+- **Dictation** — `hooks/useSpeechInput.js` wraps `SpeechRecognition` (or the `webkit`
+  name). The words land in the message box after whatever was typed; the user reads them
+  and sends. `stop` keeps the last words, `cancel` (on send, chat change, close) drops
+  them. The button is hidden where the browser has no recognition and in the Android app,
+  whose WebView exposes the class but never answers.
+- **Reading aloud** — `hooks/useSpeechOutput.js` uses `speechSynthesis`. Off by default,
+  kept as `speakReplies` in the display preferences. `utils/speech.js` drops the suggestion
+  block and Markdown signs and splits the reply into short pieces, because Chrome cuts long
+  ones. Sending a message primes speech, since iOS allows it only after a press.
+- `vercel.json` allows the microphone for this site only (`microphone=(self)`).
+
 ### 6.3 `usePwaInstall.js`
 Captures `beforeinstallprompt`, detects iOS/standalone, exposes
 `{ canInstall, canOfferApk, runInstall, isIOS, isStandalone, installPrompt }`.
@@ -705,6 +721,8 @@ Unit tests under `src/__tests__/` import real modules (not re-implemented copies
 | `pendingSync.test.js` | The localStorage format existing users' unsynced edits are in |
 | `driveSync.test.js` | KanDOne's file names, tasks and labels on the kit's engine, releasing pending ids, deleting all synced data |
 | `aiConfigStore.test.js` | Encrypting, reloading, upgrading readable settings, quick successive changes, browsers without a key |
+| `speech.test.js` | Locales, voice choice, turning a reply into sentences to read |
+| `useSpeechInput.test.jsx` / `useSpeechOutput.test.jsx` | Dictated text, stop and cancel, error kinds; reading, missing voices, stopping (fake browser speech) |
 | `localeParity.test.js` | en/he/fr key-set parity |
 | `AppErrorBoundary.test.jsx` | Crash UI / export path |
 | `storageKeys.e2eParity.test.js` | E2E seed fixtures match production keys |

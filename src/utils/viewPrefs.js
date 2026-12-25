@@ -18,6 +18,7 @@ export const DEFAULT_VIEW_PREFS = {
   hiddenColumns: [],
   compactCards: false,
   assistantSeesTasks: true,
+  speakReplies: false,
 };
 
 const keepKnown = (value, known) => (
@@ -41,6 +42,7 @@ export function sanitizeViewPrefs(raw) {
     hiddenColumns: hiddenColumns.length < COLUMN_IDS.length ? hiddenColumns : [],
     compactCards: prefs.compactCards === true,
     assistantSeesTasks: prefs.assistantSeesTasks !== false,
+    speakReplies: prefs.speakReplies === true,
   };
 }
 

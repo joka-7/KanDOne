@@ -347,7 +347,19 @@
       "whatNext": "What should I do first?",
       "brainDump": "I will write everything on my mind, turn it into tasks"
     },
-    "modelReplaced": "Your AI model was retired. Now using:"
+    "modelReplaced": "Your AI model was retired. Now using:",
+    "voice": {
+      "speakReplies": "Read replies aloud",
+      "dictate": "Speak instead of typing",
+      "listening": "Listening… Your browser may send the sound to its speech service.",
+      "denied": "The microphone is blocked. Allow it for this site in your browser settings.",
+      "noMic": "No microphone was found.",
+      "noSpeech": "I did not hear anything. Try again.",
+      "language": "This browser cannot recognise speech in this language.",
+      "network": "Speech recognition needs an internet connection.",
+      "failed": "Speech recognition did not work. Try again or type.",
+      "noVoice": "This device has no voice for this language."
+    }
   },
   "settings": {
     "title": "Settings",

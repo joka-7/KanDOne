@@ -27,6 +27,7 @@
 "src/utils/dayPlan.js" = "Which tasks belong to each My Day section"
 "src/utils/viewPrefs.js" = "Display preference shape, sanitising and view order"
 "src/utils/assistantActions.js" = "AI proposal protocol: parse, validate, apply"
+"src/utils/speech.js" = "Speech locales, voice choice, reply text split for reading aloud"
 "src/utils/taskHelpers.js" = "Pure task/display logic"
 "src/utils/recurrence.js" = "Recurring-schedule (routine) logic"
 "src/utils/reminders.js" = "Reminder scheduling logic"

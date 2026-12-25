@@ -142,7 +142,8 @@ KanDOne/
 │   ├── signed-in.spec.js
 │   ├── tasks-flow.spec.js
 │   ├── touch-drag.spec.js
-│   └── two-tabs.spec.js
+│   ├── two-tabs.spec.js
+│   └── voice.spec.js
 ├── public/
 │   ├── apple-touch-icon-180x180.png
 │   ├── favicon.ico
@@ -187,6 +188,7 @@ KanDOne/
 │   │   ├── quickAdd.test.js
 │   │   ├── reminders.test.js
 │   │   ├── sanitize.test.js
+│   │   ├── speech.test.js
 │   │   ├── storageKeys.e2eParity.test.js
 │   │   ├── syncStatus.test.js
 │   │   ├── taskHelpers.test.js
@@ -194,6 +196,8 @@ KanDOne/
 │   │   ├── taskTypes.test.js
 │   │   ├── useBackClose.test.jsx
 │   │   ├── useOnlineStatus.test.jsx
+│   │   ├── useSpeechInput.test.jsx
+│   │   ├── useSpeechOutput.test.jsx
 │   │   ├── useStorageSync.test.jsx
 │   │   └── viewPrefs.test.js
 │   ├── components/
@@ -226,6 +230,8 @@ KanDOne/
 │   │   ├── useBackClose.js
 │   │   ├── useModalA11y.js            # Dialog accessibility helpers
 │   │   ├── useOnlineStatus.js
+│   │   ├── useSpeechInput.js
+│   │   ├── useSpeechOutput.js
 │   │   ├── useStorageSync.js
 │   │   └── useViewPrefs.js            # This device's display preferences and theme
 │   ├── locales/                       # I18n translation files: English, Hebrew, French
@@ -256,6 +262,7 @@ KanDOne/
 │   │   ├── recurrence.js              # Recurring-schedule (routine) logic
 │   │   ├── reminders.js               # Reminder scheduling logic
 │   │   ├── saveFile.js
+│   │   ├── speech.js                  # Speech locales, voice choice, reply text split for reading aloud
 │   │   ├── syncStatus.js
 │   │   ├── taskHelpers.js             # Pure task/display logic
 │   │   ├── taskPriority.js
