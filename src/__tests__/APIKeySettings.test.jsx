@@ -35,10 +35,10 @@ describe('APIKeySettings — ModelPicker path (default: dispatcherFeatures.ui tr
     vi.doMock('../modeldispatcher.config', () => ({ dispatcherFeatures: { ui: true } }));
     const { default: FreshAPIKeySettings } = await import('../components/APIKeySettings');
     render(<FreshAPIKeySettings {...defaultProps} />);
-    expect(screen.getByText(/No providers added yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/To turn the AI on you need a key/i)).toBeInTheDocument();
   });
 
-  it('adding a provider saves the new settings', async () => {
+  it('adding a key saves the new settings', async () => {
     vi.resetModules();
     vi.doMock('../modeldispatcher.config', () => ({ dispatcherFeatures: { ui: true } }));
     const { default: FreshAPIKeySettings } = await import('../components/APIKeySettings');
@@ -46,12 +46,12 @@ describe('APIKeySettings — ModelPicker path (default: dispatcherFeatures.ui tr
     const user = userEvent.setup();
     render(<FreshAPIKeySettings {...defaultProps} />);
 
-    const select = screen.getByLabelText('Choose a provider to add');
-    await user.selectOptions(select, 'groq');
-    await user.click(screen.getByRole('button', { name: '+ Add provider' }));
+    await user.selectOptions(screen.getByLabelText(/Choose a provider/), 'groq');
+    await user.type(screen.getByLabelText(/Paste it here/), 'fake-groq-key-for-tests');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(saveAIConfig.mock.calls.at(-1)[0].providers).toEqual([
-      { provider: 'groq', model: expect.any(String), apiKeys: [''] },
+      { provider: 'groq', model: expect.any(String), apiKeys: ['fake-groq-key-for-tests'] },
     ]);
   });
 });
