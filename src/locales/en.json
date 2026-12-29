@@ -715,6 +715,12 @@
       "markDone": "Mark done",
       "reopen": "Reopen"
     },
+    "link": {
+      "title": "Add these tasks?",
+      "explain": "They came in a link from another app. Nothing is added until you agree.",
+      "add": "Add",
+      "cancel": "Not now"
+    },
     "quickAdd": {
       "label": "Quick add",
       "placeholder": "e.g. Pay rent tomorrow 17:00",

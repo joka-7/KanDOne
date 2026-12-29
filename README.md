@@ -80,6 +80,7 @@ npx playwright test e2e/screenshots.spec.js
 | **Phase A** | Custom labels & colors, per-task card color, estimated duration, label filter & stats |
 | **Phase B** | Optional due time, recurring routine tasks (daily/weekly/monthly), browser reminders |
 | **Quick add** | Type "Pay rent tomorrow 17:00" in English, Hebrew or French; date, time, priority and known labels are picked out as chips you can reject |
+| **From another app** | A link like `#tasks=1&items=[{"name":"Pay rent","due":"2027-01-01"}]` offers its tasks; you tick what to add |
 | **Make it yours** | Light, dark or automatic theme; choose, hide and order screens; start screen; hidden board columns; small cards. Saved per device |
 | **UX** | One-tap complete and postpone; overdue highlighting; Undo toast for completing, postponing, deleting and import overwrite; bottom navigation on phones; shortcuts `Q` (quick add), `N` (new task), `/` (search) on any keyboard layout |
 | **Data** | Auto-save to `localStorage`, JSON backup (tasks + labels), optional sync to your own Google Drive |
