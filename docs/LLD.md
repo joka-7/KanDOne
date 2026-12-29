@@ -28,6 +28,7 @@ src/
 ├── usePwaInstall.js            # PWA install prompt hook
 ├── hooks/
 │   ├── useModalA11y.js         # dialog role, focus trap, Escape, restore focus
+│   ├── useTaskLink.js          # tasks offered by a link, on arrival and while open
 │   ├── useViewPrefs.js         # this device's display preferences + theme on <html>
 │   ├── useBackClose.js         # Back closes an open overlay instead of leaving the app
 │   ├── useSpeechInput.js       # dictation through the browser's speech recognition
@@ -45,6 +46,7 @@ src/
 │   ├── TodayView.jsx           # My Day: overdue, today, next 7 days
 │   ├── QuickAddBar.jsx         # one-line task entry with rejectable chips
 │   ├── CompleteButton.jsx      # the round done/reopen button
+│   ├── LinkedTasksDialog.jsx   # tasks from a link, to tick and add (lazy)
 │   ├── DisplaySettings.jsx     # "Make it yours": theme, screens, board, assistant, account (lazy)
 │   ├── CalendarView.jsx        # month grid + day detail (lazy-loaded)
 │   ├── APIKeySettings.jsx      # AI provider/key settings (lazy)
@@ -60,6 +62,7 @@ src/
 │   ├── quickAdd.js             # typed line → name, date, time, priority, labels (en/he/fr)
 │   ├── dayPlan.js              # which tasks belong to each My Day section
 │   ├── speech.js               # speech locales, voice choice, reply → sentences to read
+│   ├── taskLink.js             # `#tasks=1` link → tasks to offer, read as untrusted text
 │   ├── viewPrefs.js            # display preference shape, sanitising, view order
 │   ├── assistantActions.js     # AI proposal protocol: parse, validate, apply
 │   ├── labelSync.js            # merge local/cloud label & task libraries
@@ -407,6 +410,13 @@ set of reflective `questions` used to seed a guided AI session.
   and pale tints to CSS variables that `.dark` redefines. `.theme-light` restores the light
   values inside surfaces that keep their own colour (header, coloured cards, calendar).
 
+### 5.9c `utils/taskLink.js`
+- `parseTaskLink(hash)` — reads `#tasks=1&items=[{"name","due"?,"time"?,"notes"?}]`, the link
+  other apps open KanDOne with. It is untrusted text: length and count are capped, only the
+  four fields survive, and anything but a valid version-1 link is null.
+- `useTaskLink` clears the fragment once read; `LinkedTasksDialog` adds only what the user
+  leaves ticked, with Undo.
+
 ### 5.9c `utils/assistantActions.js`
 - `ASSISTANT_ACTION_PROTOCOL` — the instruction added to the coach's system prompt.
 - `parseAssistantReply(reply, tasks)` — splits a reply into text and valid proposals.
@@ -714,7 +724,7 @@ Unit tests under `src/__tests__/` import real modules (not re-implemented copies
 | `taskHelpers.test.js` / `TasksApp.logic.test.js` | `cycleStepStatus`, progress, merge/save, calendar/timeline builders, `isTaskOverdue`, date formatting |
 | `sanitize.test.js` | Hostile/malformed import & label payloads |
 | `phaseB.test.js` | Routines + reminder timing |
-| `quickAdd.test.js`, `dayPlan.test.js`, `viewPrefs.test.js`, `assistantActions.test.js`, `labelColors.test.js` | One file per module of the same name |
+| `quickAdd.test.js`, `dayPlan.test.js`, `viewPrefs.test.js`, `assistantActions.test.js`, `labelColors.test.js`, `taskLink.test.js` | One file per module of the same name |
 | `labelSync.test.js` | Local/cloud label & task merge, including offline edits and deletes, and dropping local copies of records deleted on another device |
 | `cloudPull.test.js` | Pulling the cloud keeps items added during the read and offline, uploads only what the cloud lacks, replays deletes, and leaves state untouched when the read fails |
 | `syncStatus.test.js` / `useOnlineStatus.test.jsx` | The header state table; the online flag following the browser events |
@@ -723,7 +733,7 @@ Unit tests under `src/__tests__/` import real modules (not re-implemented copies
 | `aiConfigStore.test.js` | Encrypting, reloading, upgrading readable settings, quick successive changes, browsers without a key |
 | `speech.test.js` | Locales, voice choice, turning a reply into sentences to read |
 | `useSpeechInput.test.jsx` / `useSpeechOutput.test.jsx` | Dictated text, stop and cancel, error kinds; reading, missing voices, stopping (fake browser speech) |
-| `QuickAddBar` / `TodayView` / `CalendarView` / `DisplaySettings` / `AssistantSuggestions` `.test.jsx`, `useViewPrefs.test.jsx` | What each screen shows and reports for each control; preferences kept between visits |
+| `QuickAddBar` / `TodayView` / `CalendarView` / `DisplaySettings` / `AssistantSuggestions` / `LinkedTasksDialog` `.test.jsx`, `useViewPrefs.test.jsx` | What each screen shows and reports for each control; preferences kept between visits |
 | `localeParity.test.js` | en/he/fr key-set parity |
 | `AppErrorBoundary.test.jsx` | Crash UI / export path |
 | `storageKeys.e2eParity.test.js` | E2E seed fixtures match production keys |

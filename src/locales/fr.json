@@ -715,6 +715,12 @@
       "markDone": "Marquer comme fait",
       "reopen": "Rouvrir"
     },
+    "link": {
+      "title": "Ajouter ces tâches ?",
+      "explain": "Elles viennent d'un lien d'une autre application. Rien n'est ajouté sans votre accord.",
+      "add": "Ajouter",
+      "cancel": "Pas maintenant"
+    },
     "quickAdd": {
       "label": "Ajout rapide",
       "placeholder": "ex. Payer le loyer demain 17:00",

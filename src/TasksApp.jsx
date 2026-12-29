@@ -73,6 +73,7 @@ import QuickAddBar from './components/QuickAddBar';
 import TodayView from './components/TodayView';
 import CompleteButton from './components/CompleteButton';
 import { useViewPrefs } from './hooks/useViewPrefs';
+import { useTaskLink } from './hooks/useTaskLink';
 import { getVisibleViews } from './utils/viewPrefs';
 import { applyAssistantActions } from './utils/assistantActions';
 
@@ -87,6 +88,7 @@ const ChatModal = lazyWithAIConfig(() => import('./components/ChatModal'));
 const CalendarView = lazy(() => import('./components/CalendarView'));
 const TemplateLibrary = lazy(() => import('./components/TemplateLibrary'));
 const APIKeySettings = lazyWithAIConfig(() => import('./components/APIKeySettings'));
+const LinkedTasksDialog = lazy(() => import('./components/LinkedTasksDialog'));
 const Onboarding = lazy(() => import('./components/Onboarding'));
 const PriorityView = lazy(() => import('./components/PriorityView'));
 const TypeView = lazy(() => import('./components/TypeView'));
@@ -206,6 +208,7 @@ export default function TasksApp() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [showGoalsFinder, setShowGoalsFinder] = useState(false);
+  const { linkedTasks, clearLinkedTasks } = useTaskLink();
   const [simulationData, setSimulationData] = useState(null);
   const [showTasksWelcome, setShowTasksWelcome] = useState(
     () => !localStorage.getItem(STORAGE_KEYS.tasksWelcome),
@@ -597,6 +600,17 @@ export default function TasksApp() {
     }], tt('toast.added', 'Added.'));
   }, [commitWithUndo, tt]);
 
+  const handleAddLinkedTasks = useCallback((linked) => {
+    const initial = makeInitialTask();
+    const [first] = sortByBoardOrder(tasksRef.current.filter((task) => task.status === initial.status));
+    const top = (sanitizeBoardOrder(first?.boardOrder) ?? BOARD_ORDER_GAP) - linked.length * BOARD_ORDER_GAP;
+    commitWithUndo(
+      linked.map((task, index) => ({ ...initial, ...task, id: generateId(), boardOrder: top + index * BOARD_ORDER_GAP })),
+      tt('toast.added', 'Added.'),
+    );
+    clearLinkedTasks();
+  }, [clearLinkedTasks, commitWithUndo, tt]);
+
   const handleApplyAssistantActions = useCallback((actions) => {
     const changed = applyAssistantActions(tasksRef.current, actions);
     const known = new Map(tasksRef.current.map((task) => [task.id, task.status]));
@@ -828,6 +842,7 @@ export default function TasksApp() {
   useBackClose(showGoalsFinder, closeGoalsFinder, 'goals-finder');
   useBackClose(mobileMenuOpen, closeMobileMenu, 'mobile-menu');
   useBackClose(showDisplaySettings, closeDisplaySettings, 'display-settings');
+  useBackClose(linkedTasks !== null, clearLinkedTasks, 'linked-tasks');
 
   const isSavingRef = useRef(false);
   const handleSave = async () => {
@@ -2834,7 +2849,18 @@ Rules:
       )}
 
       <Suspense fallback={null}>
-        {showTasksWelcome && (
+        {linkedTasks && (
+          <LinkedTasksDialog
+            tasks={linkedTasks}
+            lang={lang}
+            tt={tt}
+            onAdd={handleAddLinkedTasks}
+            onClose={clearLinkedTasks}
+          />
+        )}
+
+        {/* A first visit through a link answers the link first. */}
+        {showTasksWelcome && !linkedTasks && (
           <Onboarding
             t={t}
             i18n={i18n}

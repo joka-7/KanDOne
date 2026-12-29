@@ -168,6 +168,7 @@ KanDOne/
 │   │   ├── CalendarView.test.jsx
 │   │   ├── ChatModal.test.jsx
 │   │   ├── DisplaySettings.test.jsx
+│   │   ├── LinkedTasksDialog.test.jsx
 │   │   ├── QuickAddBar.test.jsx
 │   │   ├── TasksApp.logic.test.js
 │   │   ├── TodayView.test.jsx
@@ -197,6 +198,7 @@ KanDOne/
 │   │   ├── storageKeys.e2eParity.test.js
 │   │   ├── syncStatus.test.js
 │   │   ├── taskHelpers.test.js
+│   │   ├── taskLink.test.js
 │   │   ├── taskPriority.test.js
 │   │   ├── taskTypes.test.js
 │   │   ├── useBackClose.test.jsx
@@ -220,6 +222,7 @@ KanDOne/
 │   │   ├── GithubIcon.jsx
 │   │   ├── KanbanBoard.jsx
 │   │   ├── LabelPicker.jsx            # Label picker
+│   │   ├── LinkedTasksDialog.jsx      # Tasks offered by a link, to tick and add
 │   │   ├── Onboarding.jsx             # First-run onboarding flow
 │   │   ├── PriorityBadge.jsx
 │   │   ├── PriorityView.jsx
@@ -239,6 +242,7 @@ KanDOne/
 │   │   ├── useSpeechInput.js
 │   │   ├── useSpeechOutput.js
 │   │   ├── useStorageSync.js
+│   │   ├── useTaskLink.js             # Tasks offered by a link, on arrival and while the app is open
 │   │   └── useViewPrefs.js            # This device's display preferences and theme
 │   ├── locales/                       # I18n translation files: English, Hebrew, French
 │   │   ├── templateQuestions/
@@ -271,6 +275,7 @@ KanDOne/
 │   │   ├── speech.js                  # Speech locales, voice choice, reply text split for reading aloud
 │   │   ├── syncStatus.js
 │   │   ├── taskHelpers.js             # Pure task/display logic
+│   │   ├── taskLink.js                # Reads a task link as untrusted text
 │   │   ├── taskPriority.js
 │   │   ├── taskTypes.js
 │   │   ├── templateQuestions.js

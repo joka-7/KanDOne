@@ -91,6 +91,7 @@ backward-compatible data cleansing, but the app boots straight into `tasks` mode
 - FR18 — My Day: what is overdue, due today and due in the next 7 days, with one-tap complete and postpone.
 - FR19 — Per-device display preferences: theme, screens and their order, start screen, board columns, card size.
 - FR20 — The AI assistant may propose task changes; none is applied without the user pressing Apply.
+- FR21 — A link from another app may offer tasks; none is added without the user agreeing.
 
 ### 4.2 Non-Functional
 - NFR1 — **Offline-first:** all core features work without a network.
@@ -614,6 +615,7 @@ The OAuth client ID is a **public identifier** (not a secret). With
 | FR18 My Day | `dayPlan.js`, `TodayView.jsx`, `CompleteButton.jsx` |
 | FR19 preferences | `viewPrefs.js`, `useViewPrefs.js`, `DisplaySettings.jsx`, `tailwind.config.js` |
 | FR20 AI proposals | `assistantActions.js`, `AssistantSuggestions.jsx`, `ChatModal.jsx` |
+| FR21 tasks from a link | `taskLink.js`, `useTaskLink.js`, `LinkedTasksDialog.jsx` |
 | FR15 overdue | `taskHelpers.isTaskOverdue`, board/list/detail UI |
 | FR16 undo | `TasksApp` toast action for delete/import |
 
