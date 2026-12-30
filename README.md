@@ -150,6 +150,7 @@ KanDOne/
 ├── scripts/
 ├── src/                   # App source — single entry point (TasksApp.jsx), no mode gate (unlike…
 ├── .ai                    # Ogen-ai submodule — the shared source of rules, skills and the ai-sync…
+├── .ai-sync-state.json    # Which generated files ai-sync owns, so a re-run never overwrites a…
 ├── .env.example
 ├── .gitignore
 ├── .gitleaks.toml
@@ -180,8 +181,8 @@ KanDOne/
 Full annotated tree, every file: [`docs/STRUCTURE.md`](docs/STRUCTURE.md). Generated —
 regenerate after adding/renaming a file with:
 ```bash
-python .ai/skills/repo_tree/gen_tree.py --project . --output docs/STRUCTURE.md
-python .ai/skills/repo_tree/gen_tree.py --project . --output README.md --max-depth 1
+python .ai/skills/repo-tree/gen_tree.py --project . --output docs/STRUCTURE.md
+python .ai/skills/repo-tree/gen_tree.py --project . --output README.md --max-depth 1
 ```
 
 ## What was carried over
