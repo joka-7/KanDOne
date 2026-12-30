@@ -4,6 +4,7 @@
 # section was replaced by the generated, drift-checked tree below.
 
 [notes]
+".ai-sync-state.json" = "Which generated files ai-sync owns, so a re-run never overwrites a hand-edited one"
 "src" = "App source — single entry point (TasksApp.jsx), no mode gate (unlike JobFlowTracker)"
 "src/TasksApp.jsx" = "Main UI + state — board/list/timeline/calendar/stats views"
 "src/components/AppErrorBoundary.jsx" = "Root crash handler: reload + export data"
